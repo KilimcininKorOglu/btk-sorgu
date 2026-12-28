@@ -135,6 +135,7 @@ func assertJSONFailure(t *testing.T, run programRun, message string) {
 }
 
 func TestTextOutputShowsDecisionAndSummary(t *testing.T) {
+	t.Parallel()
 	run := runProgram(t, t.TempDir(), []string{testKey},
 		"blocked.example.com", "bad_domain", "open.example.com", "broken.example.com")
 
@@ -150,6 +151,7 @@ func TestTextOutputShowsDecisionAndSummary(t *testing.T) {
 }
 
 func TestListFileAndArgumentsPrintOneJSONObjectEach(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	list := "# comment\n\nblocked.example.com\n"
 	if err := os.WriteFile(filepath.Join(dir, "sites.txt"), []byte(list), 0o600); err != nil {
@@ -172,6 +174,7 @@ func TestListFileAndArgumentsPrintOneJSONObjectEach(t *testing.T) {
 
 // An option has the same effect after a domain as before it.
 func TestOptionsMayFollowDomains(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "sites.txt"), []byte("blocked.example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -198,6 +201,7 @@ func outcomes(results []QueryResult) string {
 
 // --json prints one object per domain in the order of the input, also for an invalid one.
 func TestJSONReportsInvalidDomain(t *testing.T) {
+	t.Parallel()
 	run := runProgram(t, t.TempDir(), []string{testKey}, "--json", "bad_domain", "open.example.com")
 	results := decodeResults(t, run.stdout)
 	if got, want := outcomes(results), "bad_domain failed, open.example.com ok"; got != want {
@@ -234,6 +238,7 @@ func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
 // An exhausted quota or a rejected key fails every later request too. The run stops
 // there and names each domain that it did not query.
 func TestListStopsWhenGeminiRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		status    string
@@ -261,6 +266,7 @@ func TestListStopsWhenGeminiRefuses(t *testing.T) {
 
 // A script sees a complete failure in the exit code. One success is enough for code 0.
 func TestExitCodeShowsCompleteFailure(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"broken.example.com"},
 		{"--json", "broken.example.com", "bad_domain"},
@@ -278,6 +284,7 @@ func TestExitCodeShowsCompleteFailure(t *testing.T) {
 // Windows editors can write a byte order mark at the start of a file. The first line
 // counts like every other line.
 func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {
+	t.Parallel()
 	const bom = "\ufeff"
 	files := map[string]string{
 		".env":      bom + testKey + "\n",
