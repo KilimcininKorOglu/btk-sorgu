@@ -1,0 +1,196 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const testKey = "GEMINI_API_KEY=test-key"
+
+type programRun struct {
+	stdout string
+	stderr string
+	code   int
+}
+
+// runProgram starts the program in dir with only the given environment variables.
+func runProgram(t *testing.T, dir string, env []string, args ...string) programRun {
+	t.Helper()
+	var stdout, stderr strings.Builder
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Dir = dir
+	cmd.Env = append([]string{envRunMain + "=1"}, env...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return programRun{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()}
+}
+
+func assertContains(t *testing.T, name, text string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(text, part) {
+			t.Errorf("%s = %q, want it to contain %q", name, text, part)
+		}
+	}
+}
+
+// decodeResults reads the JSON objects that the program prints one after the other.
+func decodeResults(t *testing.T, output string) []QueryResult {
+	t.Helper()
+	var results []QueryResult
+	decoder := json.NewDecoder(strings.NewReader(output))
+	for {
+		var result QueryResult
+		err := decoder.Decode(&result)
+		if errors.Is(err, io.EOF) {
+			return results
+		}
+		if err != nil {
+			t.Fatalf("output %q is not JSON: %v", output, err)
+		}
+		results = append(results, result)
+	}
+}
+
+func TestVersionAndHelpNeedNoKey(t *testing.T) {
+	for _, flag := range []string{"--version", "-v"} {
+		run := runProgram(t, t.TempDir(), nil, flag)
+		if run.code != 0 || strings.TrimSpace(run.stdout) != "BTK Site Sorgulama Aracı v"+Version {
+			t.Errorf("%s: %+v, want the version and exit code 0", flag, run)
+		}
+	}
+	for _, flag := range []string{"--help", "-h"} {
+		run := runProgram(t, t.TempDir(), nil, flag)
+		if run.code != 0 {
+			t.Errorf("%s: exit code = %d, want 0", flag, run.code)
+		}
+		assertContains(t, "help", run.stdout, "--liste", "--json", "--tui", "GEMINI_API_KEY")
+	}
+}
+
+// Wrong use ends with exit code 1. The message goes to stderr, or to stdout as one JSON
+// object with --json.
+func TestWrongUseFails(t *testing.T) {
+	cases := []struct {
+		name    string
+		env     []string
+		args    []string
+		message string
+	}{
+		{"no key", nil, []string{"open.example.com"}, "GEMINI_API_KEY ayarlanmamış"},
+		{"missing list file", []string{testKey}, []string{"--liste", "missing.txt"}, "Dosya okunamadı"},
+		{"only invalid domains", []string{testKey}, []string{"not_a_domain"}, "Geçerli domain bulunamadı"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			run := runProgram(t, t.TempDir(), c.env, c.args...)
+			if run.code != 1 {
+				t.Errorf("exit code = %d, want 1", run.code)
+			}
+			assertContains(t, "stderr", run.stderr, c.message)
+		})
+		t.Run(c.name+" json", func(t *testing.T) {
+			run := runProgram(t, t.TempDir(), c.env, append([]string{"--json"}, c.args...)...)
+			assertJSONFailure(t, run, c.message)
+		})
+	}
+	t.Run("no domain json", func(t *testing.T) {
+		run := runProgram(t, t.TempDir(), []string{testKey}, "--json")
+		assertJSONFailure(t, run, "Sorgulanacak domain belirtilmedi")
+	})
+}
+
+func assertJSONFailure(t *testing.T, run programRun, message string) {
+	t.Helper()
+	if run.code != 1 {
+		t.Errorf("exit code = %d, want 1", run.code)
+	}
+	results := decodeResults(t, run.stdout)
+	if len(results) != 1 || results[0].Status {
+		t.Fatalf("results = %+v, want one failure", results)
+	}
+	assertContains(t, "error", results[0].Error, message)
+}
+
+func TestTextOutputShowsDecisionAndSummary(t *testing.T) {
+	run := runProgram(t, t.TempDir(), []string{testKey},
+		"blocked.example.com", "bad_domain", "open.example.com", "broken.example.com")
+
+	if run.code != 0 {
+		t.Errorf("exit code = %d, want 0", run.code)
+	}
+	assertContains(t, "stdout", run.stdout,
+		"Geçersiz domain atlandı: bad_domain",
+		"ENGELLİ", "09/10/2024", "2024/12907", "Ankara 1. Sulh Ceza Hakimliği",
+		"ERİŞİLEBİLİR",
+		"Engelli: 1", "Erişilebilir: 1", "Hatalı: 1")
+	assertContains(t, "stderr", run.stderr, "broken.example.com")
+}
+
+func TestListFileAndArgumentsPrintOneJSONObjectEach(t *testing.T) {
+	dir := t.TempDir()
+	list := "# comment\n\nblocked.example.com\n"
+	if err := os.WriteFile(filepath.Join(dir, "sites.txt"), []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	run := runProgram(t, dir, []string{testKey}, "--json", "--liste", "sites.txt", "open.example.com")
+
+	results := decodeResults(t, run.stdout)
+	if len(results) != 2 {
+		t.Fatalf("results = %+v, want 2", results)
+	}
+	if results[0].Domain != "blocked.example.com" || !results[0].EngelliMi {
+		t.Errorf("first result = %+v, want blocked.example.com blocked", results[0])
+	}
+	if results[1].Domain != "open.example.com" || !results[1].Status || results[1].EngelliMi {
+		t.Errorf("second result = %+v, want open.example.com accessible", results[1])
+	}
+}
+
+// The README promises 3 attempts. Only a CAPTCHA failure is worth a new attempt.
+func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
+	cases := []struct {
+		name      string
+		env       string
+		wantError string
+	}{
+		{"third attempt succeeds", envCaptchaFailures + "=2", ""},
+		{"three failures are final", envCaptchaFailures + "=3", "CAPTCHA kodu hatalı"},
+		{"quota failure is final", envGeminiFailures + "=1", "Gemini API kota aşıldı"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			run := runProgram(t, t.TempDir(), []string{testKey, c.env}, "--json", "open.example.com")
+			results := decodeResults(t, run.stdout)
+			if len(results) != 1 {
+				t.Fatalf("results = %+v, want 1", results)
+			}
+			if results[0].Error != c.wantError || results[0].Status != (c.wantError == "") {
+				t.Errorf("result = %+v, want error %q", results[0], c.wantError)
+			}
+		})
+	}
+}
+
+func TestKeyComesFromEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := runProgram(t, dir, nil, "--json", "open.example.com")
+	if results := decodeResults(t, run.stdout); len(results) != 1 || !results[0].Status {
+		t.Errorf("results = %+v, want one success", results)
+	}
+}

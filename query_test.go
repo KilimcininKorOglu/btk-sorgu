@@ -1,0 +1,111 @@
+package main
+
+import (
+	"net/http"
+	"testing"
+)
+
+func TestParseHTMLReadsDecisions(t *testing.T) {
+	adminText := "blocked.example.com, 01/02/2025 tarihli ve 490.05.01.2025.-772086 sayılı " +
+		"Bilgi Teknolojileri ve İletişim Kurumu kararıyla erişime engellenmiştir."
+	unknownText := "blocked.example.com erişime engellenmiştir."
+	cases := []struct {
+		name string
+		text string
+		want QueryResult
+	}{
+		{"court decision", blockedText, QueryResult{
+			Status: true, EngelliMi: true, TurkceAciklama: blockedText,
+			KararTarihi: "09/10/2024", KararNumarasi: "2024/12907 D. İş",
+			DosyaNumarasi: "2024/12907", DosyaTuru: "D. İş", Mahkeme: "Ankara 1. Sulh Ceza Hakimliği",
+		}},
+		{"administrative decision", adminText, QueryResult{
+			Status: true, EngelliMi: true, TurkceAciklama: adminText,
+			KararTarihi: "01/02/2025", KararNumarasi: "490.05.01.2025.-772086",
+			DosyaNumarasi: "490.05.01.2025.-772086", DosyaTuru: "İdari Karar",
+			Mahkeme: "Bilgi Teknolojileri ve İletişim Kurumu",
+		}},
+		{"blocked without details", unknownText, QueryResult{
+			Status: true, EngelliMi: true, TurkceAciklama: unknownText,
+		}},
+		{"accessible", accessibleText, QueryResult{
+			Status: true, TurkceAciklama: "Bu site hakkında herhangi bir engel kararı bulunmamaktadır.",
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := parseHTML(btkPage(c.text)); got != c.want {
+				t.Errorf("result = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// An unknown page must be a failure, because "accessible" would be a false answer.
+func TestParseHTMLRejectsUnknownPage(t *testing.T) {
+	got := parseHTML("<html>maintenance</html>")
+	if got.Status || got.Error == "" {
+		t.Errorf("result = %+v, want a failure with an error", got)
+	}
+}
+
+type fixedResponse struct {
+	code int
+	body string
+}
+
+func (f fixedResponse) RoundTrip(*http.Request) (*http.Response, error) {
+	return fakeResponse(f.code, f.body), nil
+}
+
+func TestSolveCaptchaChecksGeminiAnswer(t *testing.T) {
+	previous := client
+	t.Cleanup(func() { client = previous })
+	cases := []struct {
+		name      string
+		code      int
+		body      string
+		want      string
+		wantError string
+	}{
+		{"code with noise", 200, geminiAnswer(" aB-c 12\n", "STOP"), "aBc12", ""},
+		{"six characters", 200, geminiAnswer("abc123", "STOP"), "abc123", ""},
+		{"too short", 200, geminiAnswer("ab12", "STOP"), "", "geçersiz CAPTCHA çıktısı"},
+		{"too long", 200, geminiAnswer("abc1234", "STOP"), "", "geçersiz CAPTCHA çıktısı"},
+		{"cut answer", 200, geminiAnswer("abc12", "MAX_TOKENS"), "", "MAX_TOKENS"},
+		{"safety filter", 200, `{"promptFeedback":{"blockReason":"SAFETY"}}`, "", "SAFETY"},
+		{"no candidate", 200, `{}`, "", "boş yanıt"},
+		{"no text", 200, `{"candidates":[{"finishReason":"STOP"}]}`, "", "metin yanıtı vermedi"},
+		{"not JSON", 200, `<html>`, "", "invalid character"},
+		{"quota", 429, "", "", "kota aşıldı"},
+		{"wrong key", 401, "", "", "yetkilendirme hatası"},
+		{"forbidden key", 403, "", "", "yetkilendirme hatası"},
+		{"server error", 500, "", "", "HTTP 500"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			client = &http.Client{Transport: fixedResponse{c.code, c.body}}
+			got, err := solveCaptchaWithGemini([]byte("image"), "test-key")
+			if got != c.want {
+				t.Errorf("code = %q, want %q", got, c.want)
+			}
+			assertError(t, err, c.wantError)
+		})
+	}
+}
+
+// assertError checks that err contains want, or that err is nil when want is empty.
+func assertError(t *testing.T, err error, want string) {
+	t.Helper()
+	if want == "" {
+		if err != nil {
+			t.Errorf("error = %v, want none", err)
+		}
+		return
+	}
+	if err == nil {
+		t.Errorf("error = nil, want one with %q", want)
+		return
+	}
+	assertContains(t, "error", err.Error(), want)
+}
