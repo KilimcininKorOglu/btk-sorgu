@@ -21,7 +21,7 @@ Türkiye'de erişime engellenen web sitelerini [BTK Site Bilgileri Sorgu Sayfas�
 
 ### Gereksinimler
 
-- Go 1.24+ (derleme için) veya hazır binary
+- Go 1.26+ (derleme için) veya hazır binary
 - Google Gemini API anahtarı (**zorunlu**)
 
 ### 1. Dosyaları İndir
