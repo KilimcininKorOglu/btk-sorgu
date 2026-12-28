@@ -535,7 +535,7 @@ func (m tuiModel) startQuery(domain string) tea.Cmd {
 		// Create the HTTP client.
 		client = createHTTPClient()
 
-		result := querySingleDomain(domain, m.apiKey)
+		result := queryWithRetry(domain, m.apiKey)
 		if !result.Status {
 			return queryErrorMsg{err: errors.New(result.Error)}
 		}
