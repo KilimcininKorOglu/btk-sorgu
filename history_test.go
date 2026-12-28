@@ -183,6 +183,26 @@ func TestSaveHistoryKeepsFileMode(t *testing.T) {
 	}
 }
 
+// A row that the program reads back from its own file is not the row of another instance,
+// also when BTK sends a byte that is not valid UTF-8.
+func TestOwnEntriesAreNotDoubled(t *testing.T) {
+	m := newTestModel(t)
+	page := `<span class="yazi2_2">` + "a.example.com\xff\t 01/02/2025 tarihli ve 2025/1 D. İş sayılı Ankara 1. Sulh Ceza " +
+		`Hakimliği kararıyla engellenmiştir.</span>`
+	for _, domain := range []string{"a.example.com", "b.example.com", "c.example.com"} {
+		result := parseHTML(page)
+		if !result.EngelliMi {
+			t.Fatalf("result = %+v, want a blocked site", result)
+		}
+		result.Domain = domain
+		m, _ = send(t, m, queryResultMsg{result: result})
+		m, _ = send(t, m, keyEnter)
+	}
+	if got, want := savedDomains(), "a.example.com b.example.com c.example.com"; got != want {
+		t.Errorf("saved domains = %q, want %q", got, want)
+	}
+}
+
 // A finished save leaves no temporary file beside the history file.
 func TestSaveHistoryLeavesNoTemporaryFile(t *testing.T) {
 	t.Chdir(t.TempDir())

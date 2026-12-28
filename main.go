@@ -576,6 +576,8 @@ func cleanHTML(source string) string {
 // plainText puts text on one line with single spaces. It drops control characters, which
 // could send commands to the terminal.
 func plainText(text string) string {
+	// JSON would replace invalid bytes later, and the saved text would differ from this one.
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	words := strings.FieldsFunc(text, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r)
 	})
