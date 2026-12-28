@@ -175,22 +175,22 @@ google.com
 
 ```
 ════════════════════════════════════════════════════════════
-📌 Domain: discord.com
-⏱️  Sorgu Süresi: 2.04s
+Domain: discord.com
+Sorgu Süresi: 2.04s
 ════════════════════════════════════════════════════════════
-🚫 Durum: ENGELLİ
+Durum: ENGELLİ
 ────────────────────────────────────────────────────────────
-📅 Karar Tarihi: 09/10/2024
-📋 Dosya Numarası: 2024/12907
-📂 Dosya Türü: D. İş
-⚖️  Mahkeme: Ankara 1. Sulh Ceza Hakimliği
+Karar Tarihi: 09/10/2024
+Dosya Numarası: 2024/12907
+Dosya Türü: D. İş
+Mahkeme: Ankara 1. Sulh Ceza Hakimliği
 ────────────────────────────────────────────────────────────
 
-📝 Türkçe Açıklama:
+Türkçe Açıklama:
    discord.com, 09/10/2024 tarihli ve 2024/12907 D. İş sayılı
    Ankara 1. Sulh Ceza Hakimliği kararıyla erişime engellenmiştir.
 
-📝 English Description:
+English Description:
    discord.com has been blocked by the decision dated 09/10/2024
    and numbered 2024/12907 D. İş of Ankara 1. Sulh Ceza Hakimliği.
 ════════════════════════════════════════════════════════════
@@ -200,12 +200,12 @@ google.com
 
 ```
 ════════════════════════════════════════════════════════════
-📌 Domain: google.com
-⏱️  Sorgu Süresi: 1.86s
+Domain: google.com
+Sorgu Süresi: 1.86s
 ════════════════════════════════════════════════════════════
-✅ Durum: ERİŞİLEBİLİR
+Durum: ERİŞİLEBİLİR
 ────────────────────────────────────────────────────────────
-ℹ️  Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
+Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 ════════════════════════════════════════════════════════════
 ```
 
