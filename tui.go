@@ -128,6 +128,9 @@ var (
 			Padding(1, 2)
 )
 
+// tableHeight is the number of lines of the history table with its header.
+const tableHeight = 7
+
 // TUI durumları
 type tuiState int
 
@@ -188,7 +191,7 @@ func newTUIModel(apiKey string) tuiModel {
 	t := table.New(
 		table.WithColumns(columns),
 		table.WithFocused(true),
-		table.WithHeight(7),
+		table.WithHeight(tableHeight),
 	)
 
 	ts := table.DefaultStyles()
@@ -479,13 +482,19 @@ func (m tuiModel) View() string {
 	return s.String()
 }
 
+// errorText wraps an error to the window, because the terminal cuts longer lines. The
+// width is 0, which means no limit, until the terminal reports its size.
+func (m tuiModel) errorText(text string) string {
+	return errorStyle.Width(m.width).Render(text)
+}
+
 func (m tuiModel) viewInput() string {
 	var s strings.Builder
 	s.WriteString("Domain girin:\n\n")
 	s.WriteString(inputStyle.Render(m.textInput.View()) + "\n")
 
 	if m.err != nil {
-		s.WriteString("\n" + errorStyle.Render("❌ "+m.err.Error()) + "\n")
+		s.WriteString("\n" + m.errorText("❌ "+m.err.Error()) + "\n")
 	}
 
 	if len(m.results) > 0 {
@@ -522,23 +531,38 @@ func (m tuiModel) viewQuerying() string {
 
 func (m tuiModel) viewResult() string {
 	var s strings.Builder
+	help := helpStyle.Render("\n[Enter] Yeni Sorgu • [Q] Çıkış")
 	if m.err != nil {
-		s.WriteString(errorStyle.Render("❌ Hata: "+m.err.Error()) + "\n")
+		s.WriteString(m.errorText("❌ Hata:"+m.err.Error()) + "\n")
 	} else if m.lastQueriedIdx >= 0 && m.lastQueriedIdx < len(m.results) {
 		s.WriteString(boxStyle.Render(resultDetail(m.results[m.lastQueriedIdx])) + "\n")
 		if m.saveErr != nil {
-			s.WriteString(errorStyle.Render("❌ Geçmiş kaydedilemedi: "+m.saveErr.Error()) + "\n")
+			s.WriteString(m.errorText("❌ Geçmiş kaydedilemedi: "+m.saveErr.Error()) + "\n")
 		}
 
-		// Table of all results
 		if len(m.results) > 1 {
-			s.WriteString("\n📊 Tüm Sorgular:\n\n")
-			s.WriteString(m.table.View() + "\n")
+			s.WriteString(m.viewAllResults(lipgloss.Height(s.String()) + lipgloss.Height(help)))
 		}
 	}
 
-	s.WriteString(helpStyle.Render("\n[Enter] Yeni Sorgu • [Q] Çıkış"))
+	s.WriteString(help)
 	return s.String()
+}
+
+// viewAllResults returns the table of all results in the space that usedLines leave in
+// the window. A view higher than the window would lose its top lines, so the table gets
+// fewer rows or stays hidden. The height is 0 until the terminal reports its size.
+func (m tuiModel) viewAllResults(usedLines int) string {
+	const surroundingLines = 4 // Program title and table title, each with an empty line
+	const smallestTable = 3    // Header, border and one row
+	if m.height > 0 {
+		free := m.height - usedLines - surroundingLines
+		if free < smallestTable {
+			return ""
+		}
+		m.table.SetHeight(min(free, tableHeight))
+	}
+	return "\n📊 Tüm Sorgular:\n\n" + m.table.View() + "\n"
 }
 
 // resultDetail returns the text of the result box.
