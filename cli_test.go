@@ -207,6 +207,33 @@ func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
 	}
 }
 
+// Windows editors can write a byte order mark at the start of a file. The first line
+// counts like every other line.
+func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {
+	const bom = "\ufeff"
+	files := map[string]string{
+		".env":      bom + testKey + "\n",
+		"sites.txt": bom + "blocked.example.com\nopen.example.com\n",
+	}
+	for name, content := range files {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env, args := []string{testKey}, []string{"--json", "--liste", "sites.txt"}
+			want := "blocked.example.com ok, open.example.com ok"
+			if name == ".env" {
+				env, args, want = nil, []string{"--json", "open.example.com"}, "open.example.com ok"
+			}
+			run := runProgram(t, dir, env, args...)
+			if got := outcomes(decodeResults(t, run.stdout)); got != want {
+				t.Errorf("results = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestKeyComesFromEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o600); err != nil {

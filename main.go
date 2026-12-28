@@ -127,6 +127,9 @@ var (
 	client     *http.Client
 )
 
+// byteOrderMark can stand at the start of a file that a Windows editor saved.
+const byteOrderMark = "\ufeff"
+
 // loadEnvFile .env dosyasını yükler
 func loadEnvFile() {
 	envPath := filepath.Join(".", ".env")
@@ -138,7 +141,7 @@ func loadEnvFile() {
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), byteOrderMark))
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -617,7 +620,7 @@ func readDomainsFromFile(filename string) ([]string, error) {
 	var domains []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), byteOrderMark))
 		if line != "" && !strings.HasPrefix(line, "#") {
 			domains = append(domains, line)
 		}
