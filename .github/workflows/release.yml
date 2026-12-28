@@ -6,7 +6,8 @@ on:
   pull_request:
     branches: [main]
 
-# Runs wait for each other, because each one reads the tags to calculate its version.
+# One run at a time, because each one reads the tags to calculate its version. GitHub keeps
+# only the newest waiting run, and that run releases the commits of the ones it replaced.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
