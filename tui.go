@@ -179,12 +179,12 @@ func newTUIModel(apiKey string) tuiModel {
 	history := loadHistory()
 
 	model := tuiModel{
-		state:         stateInput,
-		textInput:     ti,
-		spinner:       s,
-		table:         t,
-		results:       history,
-		apiKey:        apiKey,
+		state:          stateInput,
+		textInput:      ti,
+		spinner:        s,
+		table:          t,
+		results:        history,
+		apiKey:         apiKey,
 		refreshingIdx:  -1,
 		lastQueriedIdx: -1,
 		inputFocused:   true,
