@@ -93,6 +93,9 @@ func TestWrongUseFails(t *testing.T) {
 			"GEMINI_API_KEY geçersiz karakter içeriyor"},
 		{"control character in user agent", []string{testKey, "USER_AGENT=a\x1bb"}, []string{"open.example.com"},
 			"USER_AGENT geçersiz karakter içeriyor"},
+		{"unknown option", []string{testKey}, []string{"--bogus", "open.example.com"}, "Bilinmeyen seçenek: -bogus"},
+		{"option without value", []string{testKey}, []string{"--liste"}, "Seçeneğin değeri eksik: -liste"},
+		{"option with wrong value", []string{testKey}, []string{"--tui=x"}, `Geçersiz seçenek değeri: "x"`},
 		{"missing list file", []string{testKey}, []string{"--liste", "missing.txt"}, "Dosya okunamadı"},
 		{"only invalid domains", []string{testKey}, []string{"not_a_domain"}, "Geçerli domain bulunamadı"},
 	}
@@ -109,6 +112,10 @@ func TestWrongUseFails(t *testing.T) {
 			assertJSONFailure(t, run, c.message)
 		})
 	}
+	t.Run("json after unknown option", func(t *testing.T) {
+		run := runProgram(t, t.TempDir(), []string{testKey}, "--bogus", "--json", "open.example.com")
+		assertJSONFailure(t, run, "Bilinmeyen seçenek: -bogus")
+	})
 	t.Run("no domain json", func(t *testing.T) {
 		run := runProgram(t, t.TempDir(), []string{testKey}, "--json")
 		assertJSONFailure(t, run, "Sorgulanacak domain belirtilmedi")

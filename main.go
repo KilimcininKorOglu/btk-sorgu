@@ -729,7 +729,11 @@ type cliOptions struct {
 
 func main() {
 	loadEnvFile()
-	os.Exit(run(parseFlags()))
+	opts, err := parseFlags(os.Args[1:])
+	if err != nil {
+		os.Exit(fail(err.Error(), err.Error()+"\n   Yardım için: btk-sorgu --help"))
+	}
+	os.Exit(run(opts))
 }
 
 // applyEnvironment removes the space around the variables of the program and copies the
@@ -754,18 +758,43 @@ func applyEnvironment() error {
 	return nil
 }
 
-func parseFlags() cliOptions {
+// parseFlags reads the command line. showHelp describes the options, so they have no
+// usage text here.
+func parseFlags(args []string) (cliOptions, error) {
 	var opts cliOptions
-	flag.StringVar(&opts.listFile, "liste", "", "Dosyadan site listesi oku")
-	flag.BoolVar(&jsonOutput, "json", false, "JSON formatında çıktı")
-	flag.BoolVar(&opts.tuiMode, "tui", false, "TUI modunda çalıştır")
-	flag.BoolVar(&opts.showVersion, "version", false, "Versiyon bilgisini göster")
-	flag.BoolVar(&opts.showVersion, "v", false, "Versiyon bilgisini göster")
-	flag.BoolVar(&opts.showHelp, "help", false, "Yardım mesajını göster")
-	flag.BoolVar(&opts.showHelp, "h", false, "Yardım mesajını göster")
-	flag.Parse()
-	opts.domains = flag.Args()
-	return opts
+	flags := flag.NewFlagSet("btk-sorgu", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&opts.listFile, "liste", "", "")
+	flags.BoolVar(&jsonOutput, "json", false, "")
+	flags.BoolVar(&opts.tuiMode, "tui", false, "")
+	flags.BoolVar(&opts.showVersion, "version", false, "")
+	flags.BoolVar(&opts.showVersion, "v", false, "")
+	flags.BoolVar(&opts.showHelp, "help", false, "")
+	flags.BoolVar(&opts.showHelp, "h", false, "")
+	if err := flags.Parse(args); err != nil {
+		// The parser stops at the wrong option, so --json can stand after it.
+		jsonOutput = jsonOutput || slices.Contains(args, "--json") || slices.Contains(args, "-json")
+		return opts, translateFlagError(err)
+	}
+	opts.domains = flags.Args()
+	return opts, nil
+}
+
+// translateFlagError returns the Turkish text of an error of the flag package, which has
+// no error types for these cases.
+func translateFlagError(err error) error {
+	for _, text := range []struct{ english, turkish string }{
+		{"flag provided but not defined: ", "Bilinmeyen seçenek: "},
+		{"flag needs an argument: ", "Seçeneğin değeri eksik: "},
+		{"bad flag syntax: ", "Geçersiz seçenek: "},
+		{"invalid boolean value ", "Geçersiz seçenek değeri: "},
+	} {
+		if detail, ok := strings.CutPrefix(err.Error(), text.english); ok {
+			detail, _, _ = strings.Cut(detail, " for -")
+			return errors.New(text.turkish + detail)
+		}
+	}
+	return err
 }
 
 // wantsTUI reports whether the TUI starts. It is the default without any input.
