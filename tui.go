@@ -377,7 +377,7 @@ func (m *tuiModel) submitInput() tea.Cmd {
 		m.err = fmt.Errorf("geçersiz domain: %s", domain)
 		return nil
 	}
-	return m.beginQuery(domain, -1, "Session başlatılıyor...")
+	return m.beginQuery(domain, -1, "BTK sorgusu yapılıyor...")
 }
 
 // refreshSelected queries the domain of the selected history row again.
