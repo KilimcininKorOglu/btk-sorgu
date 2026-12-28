@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -36,11 +37,50 @@ func TestSaveHistoryReplacesFileAtomically(t *testing.T) {
 	assertOnlyDomain(t, "saved history", loadHistory(), "new.example.com")
 }
 
+// loadHistory returns the saved queries of a file that must be readable.
+func loadHistory() []QueryResult {
+	queries, err := readHistory()
+	if err != nil {
+		panic(err)
+	}
+	return queries
+}
+
 // assertOnlyDomain checks that queries holds one entry, for domain.
 func assertOnlyDomain(t *testing.T, source string, queries []QueryResult, domain string) {
 	t.Helper()
 	if len(queries) != 1 || queries[0].Domain != domain {
 		t.Errorf("%s = %+v, want only %s", source, queries, domain)
+	}
+}
+
+// A history file that cannot be read is moved aside and never overwritten, because its
+// entries may still be repaired. The TUI shows the problem.
+func TestUnreadableHistoryIsKept(t *testing.T) {
+	t.Chdir(t.TempDir())
+	damaged := `{"queries":[{"domain":"old.example.com"}`
+	if err := os.WriteFile(historyFileName, []byte(damaged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTUIModel("test-key")
+	assertContains(t, "view", m.View(), "geçmiş okunamadı")
+
+	send(t, m, queryResultMsg{result: QueryResult{Domain: "new.example.com", Status: true}})
+
+	assertOnlyDomain(t, "saved history", loadHistory(), "new.example.com")
+	copies, err := filepath.Glob(historyFileName + ".*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(copies) != 1 {
+		t.Fatalf("copies = %v, want one", copies)
+	}
+	kept, err := os.ReadFile(copies[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(kept) != damaged {
+		t.Errorf("kept file = %q, want %q", kept, damaged)
 	}
 }
 

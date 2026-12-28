@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/table"
@@ -23,25 +24,34 @@ type HistoryData struct {
 	Queries []QueryResult `json:"queries"`
 }
 
-// loadHistory geçmiş sorguları dosyadan yükler
-func loadHistory() []QueryResult {
-	historyPath := filepath.Join(".", historyFileName)
-	data, err := os.ReadFile(historyPath)
+// readHistory loads the saved queries. A missing file is an empty history.
+func readHistory() ([]QueryResult, error) {
+	data, err := os.ReadFile(filepath.Join(".", historyFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return []QueryResult{}, nil
+	}
 	if err != nil {
-		return []QueryResult{}
+		return nil, err
 	}
 
 	var history HistoryData
 	if err := json.Unmarshal(data, &history); err != nil {
-		return []QueryResult{}
+		return nil, err
 	}
 
-	return history.Queries
+	return history.Queries, nil
 }
 
-// saveHistory sorguları dosyaya kaydeder
+// saveHistory replaces the saved queries with results. It first moves a file that cannot
+// be read aside, because its entries may still be repaired by hand.
 func saveHistory(results []QueryResult) error {
 	historyPath := filepath.Join(".", historyFileName)
+	if _, err := readHistory(); err != nil {
+		copyPath := historyPath + time.Now().Format(".unreadable-20060102-150405~")
+		if err := os.Rename(historyPath, copyPath); err != nil {
+			return err
+		}
+	}
 	history := HistoryData{Queries: results}
 
 	data, err := json.MarshalIndent(history, "", "  ")
@@ -193,9 +203,13 @@ func newTUIModel(apiKey string) tuiModel {
 	t.SetStyles(ts)
 
 	// Geçmiş sorguları yükle
-	history := loadHistory()
+	history, err := readHistory()
+	if err != nil {
+		err = fmt.Errorf("geçmiş okunamadı, ilk kayıtta dosyanın yedeği alınacak: %v", err)
+	}
 
 	model := tuiModel{
+		err:            err,
 		state:          stateInput,
 		textInput:      ti,
 		spinner:        s,
