@@ -361,6 +361,20 @@ func TestUnreadableEnvFileIsReported(t *testing.T) {
 	assertContains(t, "stderr", run.stderr, ".env dosyası açılamadı", "permission denied")
 }
 
+// An environment variable cannot hold a NUL byte. The warning names the variable but never
+// shows its value, because the value can be the key.
+func TestUnusableEnvFileValueIsReported(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("GEMINI_API_KEY=secret\x00part\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := runProgram(t, dir, nil, "open.example.com")
+	assertContains(t, "stderr", run.stderr, "Uyarı: .env", "GEMINI_API_KEY ayarlanamadı")
+	if strings.Contains(run.stdout+run.stderr, "secret") {
+		t.Errorf("output shows the value: %+v", run)
+	}
+}
+
 func TestKeyComesFromEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o600); err != nil {

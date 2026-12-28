@@ -30,7 +30,6 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -142,8 +141,7 @@ var envVariables = []string{"GEMINI_API_KEY", "GEMINI_MODEL", "USER_AGENT"}
 // loadEnvFile sets the variables of the program from .env in the current directory. A
 // variable that is already set wins.
 func loadEnvFile() {
-	envPath := filepath.Join(".", ".env")
-	file, err := os.Open(envPath)
+	file, err := os.Open(".env")
 	if errors.Is(err, os.ErrNotExist) {
 		return
 	}
@@ -151,33 +149,32 @@ func loadEnvFile() {
 		fmt.Fprintf(os.Stderr, "Uyarı: .env dosyası açılamadı: %v\n", err)
 		return
 	}
-	defer file.Close()
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), byteOrderMark))
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 {
-			continue
-		}
-
-		key := strings.TrimSpace(parts[0])
-		value := strings.TrimSpace(parts[1])
-
-		value = unquote(value)
-
-		if slices.Contains(envVariables, key) && os.Getenv(key) == "" {
-			os.Setenv(key, value)
+		if err := setEnvLine(scanner.Text()); err != nil {
+			fmt.Fprintf(os.Stderr, "Uyarı: .env dosyasındaki %v\n", err)
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
+	if err := errors.Join(scanner.Err(), file.Close()); err != nil {
 		fmt.Fprintf(os.Stderr, "Uyarı: .env dosyası tam okunamadı: %v\n", err)
 	}
+}
+
+// setEnvLine sets the variable of one .env line. It skips a comment, a line without a
+// value, a foreign variable and a variable that is already set.
+func setEnvLine(line string) error {
+	line = strings.TrimSpace(strings.TrimPrefix(line, byteOrderMark))
+	key, value, found := strings.Cut(line, "=")
+	key = strings.TrimSpace(key)
+	if !found || !slices.Contains(envVariables, key) || os.Getenv(key) != "" {
+		return nil
+	}
+	if err := os.Setenv(key, unquote(strings.TrimSpace(value))); err != nil {
+		return fmt.Errorf("%s ayarlanamadı: %w", key, err)
+	}
+	return nil
 }
 
 // unquote removes one pair of matching quotes around value. A lone quote stays.
