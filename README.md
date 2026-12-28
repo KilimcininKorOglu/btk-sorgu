@@ -54,6 +54,8 @@ cd btk-sorgu
 | `make build`     | Kullandığınız sistem | `bin/btk-sorgu_<sistem>_<işlemci>`, Windows'ta `.exe` ile biter |
 | `make build-all` | Tüm sistemler        | `dist/` klasöründe altı dosya                                   |
 
+`make licenses` komutu, kütüphanelerin lisans metinlerini `dist/THIRD_PARTY_LICENSES.txt` dosyasında toplar.
+
 Bu belgedeki örneklerde programın adı `btk-sorgu` olarak geçer. Kendi dosyanızın adını ve yolunu yazın, örneğin `./btk-sorgu-linux-amd64`.
 
 ---
@@ -314,4 +316,4 @@ Bu araç yalnızca **eğitim ve bilgilendirme** amaçlıdır. Sorgu sayfasının
 
 ## Lisans
 
-Bu proje [MIT lisansı](LICENSE) ile yayımlanır.
+Bu proje [MIT lisansı](LICENSE) ile yayımlanır. Programın içindeki kütüphanelerin lisans metinleri, 3.1.1'den sonraki sürümlerde release dosyaları arasındaki `THIRD_PARTY_LICENSES.txt` dosyasındadır.

@@ -120,6 +120,9 @@ jobs:
       - name: Build for all platforms
         run: make build-all VERSION="${{ steps.version.outputs.version }}"
 
+      - name: Collect third-party licenses
+        run: make licenses
+
       - name: Create checksums
         run: |
           cd dist
@@ -169,6 +172,8 @@ jobs:
             | Linux | ARM64 | `btk-sorgu-linux-arm64` |
             | macOS | Intel | `btk-sorgu-darwin-amd64` |
             | macOS | Apple Silicon | `btk-sorgu-darwin-arm64` |
+
+            `THIRD_PARTY_LICENSES.txt` holds the license texts of the libraries in these files.
 
             ### Usage
 

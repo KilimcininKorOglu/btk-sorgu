@@ -1,4 +1,4 @@
-.PHONY: build build-all clean test test-race test-cover test-verbose bench run fmt vet complexity lint help
+.PHONY: build build-all licenses clean test test-race test-cover test-verbose bench run fmt vet complexity lint help
 
 BINARY_NAME=btk-sorgu
 BUILD_DIR=bin
@@ -28,6 +28,28 @@ build-all:
 	GOOS=darwin  GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/$(BINARY_NAME)-darwin-amd64 .
 	GOOS=darwin  GOARCH=arm64 go build -ldflags "$(LDFLAGS)" -o $(DIST_DIR)/$(BINARY_NAME)-darwin-arm64 .
 	@echo "Done. Output: $(DIST_DIR)/"
+
+# Collects the license texts of Go and of every module in the released binaries, because
+# their licenses require the text beside a binary. The platforms use different modules, so
+# the list covers all of build-all. Fails when a component has no license file. Homebrew
+# keeps the license of Go one directory above GOROOT.
+licenses:
+	@mkdir -p $(DIST_DIR)
+	@set -e; export LC_ALL=C; out=$(DIST_DIR)/THIRD_PARTY_LICENSES.txt; \
+	goroot=$$(go env GOROOT); [ -f "$$goroot/LICENSE" ] || goroot=$$goroot/..; \
+	mods=$$(for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
+		GOOS=$${t%/*} GOARCH=$${t#*/} go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' . || exit 1; \
+	done); \
+	{ echo "Go standard library $$(go env GOVERSION)|$$goroot"; echo "$$mods" | sort -u; } | \
+	while IFS='|' read -r name dir; do \
+		[ -n "$$name" ] || continue; \
+		files=$$(find "$$dir" -maxdepth 1 -type f \( -iname 'LICEN[CS]E*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) | sort); \
+		[ -n "$$files" ] || { echo "No license file found: $$name" >&2; exit 1; }; \
+		printf '%s\n%s\n%s\n\n' "================================================================" "$$name" "================================================================"; \
+		echo "$$files" | while read -r f; do cat "$$f"; echo; done; \
+	done > $$out.tmp; \
+	mv $$out.tmp $$out; \
+	echo "License texts written: $$out"
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)
@@ -66,6 +88,7 @@ help:
 	@echo "Available targets:"
 	@echo "  build        - Build the binary to bin/"
 	@echo "  build-all    - Cross-compile for all platforms to dist/"
+	@echo "  licenses     - Collect the license texts of the linked modules in dist/"
 	@echo "  clean        - Remove build artifacts"
 	@echo "  test         - Run all tests"
 	@echo "  test-race    - Run tests with race detector"
