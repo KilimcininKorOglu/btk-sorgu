@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
 	"os"
 	"testing"
 )
@@ -30,18 +29,18 @@ func TestSaveHistoryReplacesFileAtomically(t *testing.T) {
 	}
 
 	var old HistoryData
-	oldData, err := io.ReadAll(oldFile)
-	if err != nil {
+	if err := json.NewDecoder(oldFile).Decode(&old); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(oldData, &old); err != nil {
-		t.Fatal(err)
-	}
-	if len(old.Queries) != 1 || old.Queries[0].Domain != "old.example.com" {
-		t.Errorf("old file content = %+v, want only old.example.com", old.Queries)
-	}
-	if saved := loadHistory(); len(saved) != 1 || saved[0].Domain != "new.example.com" {
-		t.Errorf("saved history = %+v, want only new.example.com", saved)
+	assertOnlyDomain(t, "old file", old.Queries, "old.example.com")
+	assertOnlyDomain(t, "saved history", loadHistory(), "new.example.com")
+}
+
+// assertOnlyDomain checks that queries holds one entry, for domain.
+func assertOnlyDomain(t *testing.T, source string, queries []QueryResult, domain string) {
+	t.Helper()
+	if len(queries) != 1 || queries[0].Domain != domain {
+		t.Errorf("%s = %+v, want only %s", source, queries, domain)
 	}
 }
 
