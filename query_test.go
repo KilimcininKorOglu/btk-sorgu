@@ -68,6 +68,24 @@ func TestParseHTMLReadsDecisions(t *testing.T) {
 	}
 }
 
+// The text equals what a browser shows, so markup in the page loses no decision details.
+func TestParseHTMLReadsTextLikeBrowser(t *testing.T) {
+	cases := map[string]string{
+		"Bilgi &amp; Kurum":                         "Bilgi & Kurum",
+		"Ankara 1. Sulh<br/>Ceza Hakimli&#287;i":    "Ankara 1. Sulh Ceza Hakimliği",
+		"Ankara 1. Sulh\r\n\t Ceza Hakimliği":       "Ankara 1. Sulh Ceza Hakimliği",
+		"<b>Anka</b>ra 1. Sulh&nbsp;Ceza Hakimliği": "Ankara 1. Sulh Ceza Hakimliği",
+		"Ankara &#27;]52;c;QQ==&#7; Mahkemesi":      "Ankara ]52;c;QQ== Mahkemesi",
+	}
+	for source, want := range cases {
+		got := parseHTML(btkPage("x.example.com, 09/10/2024 tarihli ve 2024/12907 D. &#304;ş sayılı " +
+			source + "<br>kararıyla erişime engellenmi&#351;tir."))
+		if !got.EngelliMi || got.KararTarihi != "09/10/2024" || got.Mahkeme != want {
+			t.Errorf("%q: result = %+v, want court %q", source, got, want)
+		}
+	}
+}
+
 // An unknown page must be a failure, because "accessible" would be a false answer.
 func TestParseHTMLRejectsUnknownPage(t *testing.T) {
 	got := parseHTML("<html>maintenance</html>")

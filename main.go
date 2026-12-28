@@ -23,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -564,12 +565,22 @@ func addDecision(result *QueryResult) {
 	}
 }
 
-// cleanHTML HTML taglerini temizler
-func cleanHTML(html string) string {
+// cleanHTML returns the text that a browser shows for source, on one line.
+func cleanHTML(source string) string {
+	breakRegex := regexp.MustCompile(`(?i)</?(?:br|p|div|li|tr|td)\b[^>]*>`)
 	tagRegex := regexp.MustCompile(`<[^>]*>`)
-	result := tagRegex.ReplaceAllString(html, "")
-	result = strings.ReplaceAll(result, "&nbsp;", " ")
-	return strings.TrimSpace(result)
+	result := breakRegex.ReplaceAllString(source, " ")
+	result = tagRegex.ReplaceAllString(result, "")
+	return plainText(html.UnescapeString(result))
+}
+
+// plainText puts text on one line with single spaces. It drops control characters, which
+// could send commands to the terminal.
+func plainText(text string) string {
+	words := strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	})
+	return strings.Join(words, " ")
 }
 
 // printResult sonucu güzel formatta yazdırır
