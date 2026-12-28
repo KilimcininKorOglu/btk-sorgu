@@ -59,7 +59,7 @@ Proje klasöründe `.env` dosyası oluşturun:
 
 ```env
 GEMINI_API_KEY=AIzaSy...your_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 > `.env.example` dosyasını `.env` olarak kopyalayabilirsiniz.
@@ -86,11 +86,11 @@ export GEMINI_API_KEY=AIzaSy...your_api_key_here
 
 ### Ortam Değişkenleri
 
-| Değişken         | Zorunlu | Varsayılan         | Açıklama                   |
-|------------------|---------|--------------------|----------------------------|
-| `GEMINI_API_KEY` | Evet    | -                  | Google Gemini API anahtarı |
-| `GEMINI_MODEL`   | Hayır   | `gemini-2.5-flash` | Kullanılacak Gemini modeli |
-| `USER_AGENT`     | Hayır   | Chrome 120         | Özel User-Agent string     |
+| Değişken         | Zorunlu | Varsayılan              | Açıklama                   |
+|------------------|---------|-------------------------|----------------------------|
+| `GEMINI_API_KEY` | Evet    | -                       | Google Gemini API anahtarı |
+| `GEMINI_MODEL`   | Hayır   | `gemini-3.5-flash-lite` | Kullanılacak Gemini modeli |
+| `USER_AGENT`     | Hayır   | Chrome 120              | Özel User-Agent string     |
 
 ---
 
