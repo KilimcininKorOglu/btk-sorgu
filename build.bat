@@ -8,6 +8,8 @@ set DIST_DIR=dist
 :: Get version info
 for /f "tokens=*" %%i in ('git describe --tags --always --dirty 2^>nul') do set VERSION=%%i
 if not defined VERSION set VERSION=0.0.0
+:: The program prints its own "v" before the version, so drop the one of the tag.
+if "%VERSION:~0,1%"=="v" set VERSION=%VERSION:~1%
 
 for /f "tokens=*" %%i in ('git rev-parse --short HEAD 2^>nul') do set COMMIT=%%i
 if not defined COMMIT set COMMIT=unknown
