@@ -231,8 +231,16 @@ func createHTTPClient() *http.Client {
 	}
 }
 
-// getSessionCookies session başlatır
-func getSessionCookies() error {
+// closeInto closes c and stores a failure in err. An earlier error in err stays, because it
+// is the cause and the callers compare its text.
+func closeInto(c io.Closer, err *error) {
+	if closeErr := c.Close(); closeErr != nil && *err == nil {
+		*err = fmt.Errorf("okuma tamamlanamadı: %w", closeErr)
+	}
+}
+
+// getSessionCookies starts a session.
+func getSessionCookies() (err error) {
 	log("🔗 Session başlatılıyor...")
 
 	req, err := http.NewRequest("GET", config.BaseURL+"/", nil)
@@ -249,19 +257,22 @@ func getSessionCookies() error {
 	if err != nil {
 		return fmt.Errorf("session başlatılamadı: %v", err)
 	}
-	defer resp.Body.Close()
-	io.Copy(io.Discard, resp.Body)
+	defer closeInto(resp.Body, &err)
 
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("session başlatılamadı: HTTP %d", resp.StatusCode)
+	}
+	// Go uses a connection again only after the whole answer was read.
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		return fmt.Errorf("session başlatılamadı: %v", err)
 	}
 
 	log("✅ Session alındı")
 	return nil
 }
 
-// getCaptcha CAPTCHA resmini indirir
-func getCaptcha() ([]byte, error) {
+// getCaptcha downloads the CAPTCHA image of the session.
+func getCaptcha() (image []byte, err error) {
 	// The page itself adds a random number between 0 and 1 against caches.
 	captchaURL := fmt.Sprintf("%s%s?t=0.%09d", config.BaseURL, config.CaptchaPath, time.Now().Nanosecond())
 
@@ -280,7 +291,7 @@ func getCaptcha() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("CAPTCHA indirilemedi: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeInto(resp.Body, &err)
 
 	if resp.StatusCode == http.StatusTooManyRequests {
 		// Without the word CAPTCHA there is no new attempt, because the server asks for fewer requests.
@@ -308,7 +319,7 @@ func getCaptcha() ([]byte, error) {
 }
 
 // solveCaptchaWithGemini sends the CAPTCHA image to the Gemini API and returns the code.
-func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
+func solveCaptchaWithGemini(imageData []byte, apiKey string) (code string, err error) {
 	log("🤖 Gemini API ile CAPTCHA çözülüyor...")
 
 	req, err := newGeminiRequest(imageData, apiKey)
@@ -320,7 +331,7 @@ func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("Gemini API isteği başarısız: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeInto(resp.Body, &err)
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -442,7 +453,7 @@ func cleanCaptchaCode(text string) (string, error) {
 }
 
 // sorgulaSite sends the query form and returns the HTML of the answer.
-func sorgulaSite(domain, captchaCode string) (string, error) {
+func sorgulaSite(domain, captchaCode string) (page string, err error) {
 	log("\n🔍 Sorgulanıyor: %s", domain)
 
 	formData := url.Values{
@@ -469,7 +480,7 @@ func sorgulaSite(domain, captchaCode string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("sorgu başarısız: %v", err)
 	}
-	defer resp.Body.Close()
+	defer closeInto(resp.Body, &err)
 
 	if resp.StatusCode != 200 {
 		return "", fmt.Errorf("sorgu başarısız: HTTP %d", resp.StatusCode)
@@ -652,15 +663,15 @@ func outputJSONError(domain, message string) {
 	fmt.Println(string(jsonData))
 }
 
-// readDomainsFromFile dosyadan domain listesi okur
-func readDomainsFromFile(filename string) ([]string, error) {
-	file, err := os.Open(filename)
+// readDomainsFromFile reads the domains of a --liste file, one in each line.
+func readDomainsFromFile(filename string) (domains []string, err error) {
+	// The user of the program chooses this file with --liste and has its rights anyway.
+	file, err := os.Open(filename) // #nosec G304
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer closeInto(file, &err)
 
-	var domains []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), byteOrderMark))
