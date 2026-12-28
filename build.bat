@@ -5,8 +5,10 @@ set BINARY_NAME=btk-sorgu
 set BUILD_DIR=bin
 set DIST_DIR=dist
 
-:: Get version info
-for /f "tokens=*" %%i in ('git describe --tags --always --dirty 2^>nul') do set VERSION=%%i
+:: Get version info. A tag name can hold command characters and comes from every fetched
+:: repository, so findstr drops a name with other characters than those of a version.
+set "VERSION="
+for /f "tokens=*" %%i in ('git describe --tags --always --dirty 2^>nul ^| findstr /v /r "[^A-Za-z0-9._+-]"') do set VERSION=%%i
 if not defined VERSION set VERSION=0.0.0
 :: The program prints its own "v" before the version, so drop the one of the tag.
 if "%VERSION:~0,1%"=="v" set VERSION=%VERSION:~1%

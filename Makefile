@@ -5,7 +5,9 @@ BUILD_DIR=bin
 DIST_DIR=dist
 GOOS=$(shell go env GOOS)
 GOARCH=$(shell go env GOARCH)
-VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "0.0.0")
+# A tag name can hold shell characters and comes from every fetched repository, so only
+# the characters of a version stay.
+VERSION=$(shell (git describe --tags --always --dirty 2>/dev/null || echo "0.0.0") | tr -cd 'A-Za-z0-9._+-')
 # The program prints its own "v" before the version, so drop the one of the tag.
 LDFLAGS=-s -w -X 'main.Version=$(VERSION:v%=%)'
 
