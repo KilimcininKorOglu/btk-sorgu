@@ -102,13 +102,6 @@ jobs:
           echo "tag=v$NEW_VERSION" >> $GITHUB_OUTPUT
           echo "bump_type=$BUMP_TYPE" >> $GITHUB_OUTPUT
 
-      - name: Update version in README
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.version.outputs.bump_type != 'none'
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          sed -i "s/BTK Site Sorgulama Aracı v[0-9]\+\.[0-9]\+\.[0-9]\+/BTK Site Sorgulama Aracı v$VERSION/g" README.md
-          echo "README.md updated to v$VERSION"
-
       - name: Build for all platforms
         run: |
           mkdir -p dist
@@ -165,6 +158,9 @@ jobs:
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ steps.version.outputs.version }}
+          # Without this, the tag goes to the newest commit of main. GitHub refuses the tag
+          # when main has other workflow files by now. The next run then releases both commits.
+          target_commitish: ${{ github.sha }}
           name: BTK Sorgu v${{ steps.version.outputs.version }}
           body: |
             ## BTK Site Sorgulama Araci v${{ steps.version.outputs.version }}
@@ -208,8 +204,13 @@ jobs:
       - name: Commit version update
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tag_check.outputs.exists == 'false'
         run: |
+          VERSION="${{ steps.version.outputs.version }}"
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
+          # main can have newer commits than the one of this run
+          git fetch origin main
+          git checkout --force -B main origin/main
+          sed -i "s/BTK Site Sorgulama Aracı v[0-9]\+\.[0-9]\+\.[0-9]\+/BTK Site Sorgulama Aracı v$VERSION/g" README.md
           git add README.md
-          git diff --staged --quiet || git commit -m "docs: update version to v${{ steps.version.outputs.version }} [skip ci]"
-          git push
+          git diff --staged --quiet || git commit -m "docs: update version to v$VERSION [skip ci]"
+          git push origin main
