@@ -15,6 +15,7 @@ const (
 	envRunMain         = "BTK_SORGU_TEST_RUN_MAIN"
 	envCaptchaFailures = "BTK_SORGU_TEST_CAPTCHA_FAILURES"
 	envGeminiFailures  = "BTK_SORGU_TEST_GEMINI_FAILURES"
+	envGeminiStatus    = "BTK_SORGU_TEST_GEMINI_STATUS"
 )
 
 const (
@@ -35,6 +36,7 @@ const (
 type fakeServices struct {
 	captchaFailures int
 	geminiFailures  int
+	geminiStatus    int // Status of a rejected Gemini request
 }
 
 func (f *fakeServices) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -82,7 +84,7 @@ func checkGeminiRequest(req *http.Request) error {
 func (f *fakeServices) answerGemini() *http.Response {
 	if f.geminiFailures > 0 {
 		f.geminiFailures--
-		return fakeResponse(http.StatusTooManyRequests, "")
+		return fakeResponse(f.geminiStatus, "")
 	}
 	return fakeResponse(http.StatusOK, geminiAnswer(fakeCode, "STOP"))
 }
@@ -125,18 +127,19 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 	http.DefaultTransport = &fakeServices{
-		captchaFailures: envCount(envCaptchaFailures),
-		geminiFailures:  envCount(envGeminiFailures),
+		captchaFailures: envCount(envCaptchaFailures, 0),
+		geminiFailures:  envCount(envGeminiFailures, 0),
+		geminiStatus:    envCount(envGeminiStatus, http.StatusTooManyRequests),
 	}
 	config.RetryDelay = 0
 	main()
 	os.Exit(0)
 }
 
-func envCount(name string) int {
+func envCount(name string, fallback int) int {
 	value := os.Getenv(name)
 	if value == "" {
-		return 0
+		return fallback
 	}
 	count, err := strconv.Atoi(value)
 	if err != nil {

@@ -231,6 +231,34 @@ func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
 	}
 }
 
+// An exhausted quota or a rejected key fails every later request too. The run stops
+// there and names each domain that it did not query.
+func TestListStopsWhenGeminiRefuses(t *testing.T) {
+	cases := []struct {
+		name      string
+		status    string
+		wantError string
+	}{
+		{"quota", "429", "Gemini API kota aşıldı"},
+		{"rejected key", "403", "Gemini API yetkilendirme hatası"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := []string{testKey, envGeminiFailures + "=1", envGeminiStatus + "=" + c.status}
+			run := runProgram(t, t.TempDir(), env, "--json", "a.example.com", "b.example.com", "bad_domain")
+			results := decodeResults(t, run.stdout)
+			if got, want := outcomes(results), "a.example.com failed, b.example.com failed, bad_domain failed"; got != want {
+				t.Fatalf("results = %q, want %q", got, want)
+			}
+			if results[0].Error != c.wantError {
+				t.Errorf("first error = %q, want %q", results[0].Error, c.wantError)
+			}
+			assertContains(t, "second error", results[1].Error, "sorgulanmadı", c.wantError)
+			assertContains(t, "third error", results[2].Error, "Geçersiz domain")
+		})
+	}
+}
+
 // Windows editors can write a byte order mark at the start of a file. The first line
 // counts like every other line.
 func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {

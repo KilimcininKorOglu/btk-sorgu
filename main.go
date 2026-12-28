@@ -375,16 +375,23 @@ func newGeminiRequest(imageData []byte, apiKey string) (*http.Request, error) {
 	return req, nil
 }
 
+// These errors repeat for every later request, so they stop a list.
+const (
+	geminiQuotaError = "Gemini API kota aşıldı"
+	geminiAuthError  = "Gemini API yetkilendirme hatası"
+	geminiKeyError   = "Gemini API anahtarı geçersiz, GEMINI_API_KEY değerini kontrol edin"
+)
+
 // geminiStatusError describes a Gemini answer whose HTTP status is not 200.
 // Gemini rejects an invalid key with status 400 and a reason in the body.
 func geminiStatusError(statusCode int, body []byte) error {
 	switch {
 	case statusCode == 429:
-		return fmt.Errorf("Gemini API kota aşıldı")
+		return errors.New(geminiQuotaError)
 	case statusCode == 401 || statusCode == 403:
-		return fmt.Errorf("Gemini API yetkilendirme hatası")
+		return errors.New(geminiAuthError)
 	case bytes.Contains(body, []byte("API_KEY_INVALID")):
-		return fmt.Errorf("Gemini API anahtarı geçersiz, GEMINI_API_KEY değerini kontrol edin")
+		return errors.New(geminiKeyError)
 	default:
 		return fmt.Errorf("Gemini API hatası: HTTP %d", statusCode)
 	}
@@ -900,7 +907,8 @@ func filterValidDomains(domains []string) []string {
 	return validDomains
 }
 
-// queryDomains queries the domains one after the other and prints each result.
+// queryDomains queries the domains one after the other and prints each result. After an
+// error of Gemini that would repeat, it reports the remaining domains as not queried.
 func queryDomains(validDomains []string, apiKey string) {
 	log(`
 ╔════════════════════════════════════════════════════════════╗
@@ -912,12 +920,19 @@ func queryDomains(validDomains []string, apiKey string) {
 
 	client = createHTTPClient()
 	var results []QueryResult
+	stopReason := ""
 	for i, domain := range validDomains {
-		// Rate limiting
-		if i > 0 {
-			time.Sleep(500 * time.Millisecond)
+		result := QueryResult{Domain: domain, Error: "sorgulanmadı: " + stopReason}
+		if stopReason == "" || !isValidDomain(domain) {
+			// Rate limiting
+			if i > 0 {
+				time.Sleep(500 * time.Millisecond)
+			}
+			result = queryWithRetry(domain, apiKey)
 		}
-		result := queryWithRetry(domain, apiKey)
+		if slices.Contains([]string{geminiQuotaError, geminiAuthError, geminiKeyError}, result.Error) {
+			stopReason = result.Error
+		}
 		reportResult(result)
 		results = append(results, result)
 	}
