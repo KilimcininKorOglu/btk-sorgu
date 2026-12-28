@@ -814,6 +814,10 @@ func runCLI(opts cliOptions, apiKey string) int {
 	if len(validDomains) == 0 {
 		return fail("Geçerli domain bulunamadı", "Geçerli domain bulunamadı!")
 	}
+	if jsonOutput {
+		// JSON output has one object per domain, so the invalid ones stay in the list.
+		validDomains = domains
+	}
 	queryDomains(validDomains, apiKey)
 	return 0
 }
@@ -859,8 +863,12 @@ func queryDomains(validDomains []string, apiKey string) {
 }
 
 // queryWithRetry queries a domain again after a CAPTCHA failure, up to
-// config.MaxRetries attempts. Each new attempt uses a new client for a new session.
+// config.MaxRetries attempts. Each new attempt uses a new client for a new session. An
+// invalid domain fails without a request.
 func queryWithRetry(domain, apiKey string) QueryResult {
+	if !isValidDomain(domain) {
+		return QueryResult{Domain: domain, Error: "Geçersiz domain"}
+	}
 	result := querySingleDomain(domain, apiKey)
 	for retry := 1; retry < config.MaxRetries; retry++ {
 		if result.Status || !strings.Contains(result.Error, "CAPTCHA") {

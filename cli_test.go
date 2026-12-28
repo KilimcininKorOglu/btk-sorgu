@@ -159,6 +159,29 @@ func TestListFileAndArgumentsPrintOneJSONObjectEach(t *testing.T) {
 	}
 }
 
+// outcomes lists the results in order, each as "domain ok" or "domain failed".
+func outcomes(results []QueryResult) string {
+	var lines []string
+	for _, result := range results {
+		outcome := "ok"
+		if !result.Status {
+			outcome = "failed"
+		}
+		lines = append(lines, result.Domain+" "+outcome)
+	}
+	return strings.Join(lines, ", ")
+}
+
+// --json prints one object per domain in the order of the input, also for an invalid one.
+func TestJSONReportsInvalidDomain(t *testing.T) {
+	run := runProgram(t, t.TempDir(), []string{testKey}, "--json", "bad_domain", "open.example.com")
+	results := decodeResults(t, run.stdout)
+	if got, want := outcomes(results), "bad_domain failed, open.example.com ok"; got != want {
+		t.Fatalf("results = %q, want %q", got, want)
+	}
+	assertContains(t, "error", results[0].Error, "Geçersiz domain")
+}
+
 // The README promises 3 attempts. Only a CAPTCHA failure is worth a new attempt.
 func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
 	cases := []struct {
