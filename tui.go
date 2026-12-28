@@ -147,14 +147,6 @@ type tuiModel struct {
 }
 
 // Mesaj tipleri
-type queryStartMsg struct {
-	domain string
-}
-
-type queryProgressMsg struct {
-	message string
-}
-
 type queryResultMsg struct {
 	result QueryResult
 }
@@ -228,121 +220,12 @@ func (m tuiModel) Init() tea.Cmd {
 func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.String() {
-		case "ctrl+c":
-			return m, tea.Quit
-		case "q":
-			if m.state == stateHistory || m.state == stateResult {
-				return m, tea.Quit
-			}
-		case "ctrl+d":
-			// Geçmişi temizle
-			if (m.state == stateInput || m.state == stateHistory) && len(m.results) > 0 {
-				m.results = []QueryResult{}
-				m.updateTable()
-				if err := saveHistory(m.results); err != nil {
-					m.err = err
-				}
-				m.state = stateInput
-				m.inputFocused = true
-				m.textInput.Focus()
-			}
-		case "tab":
-			// Input ve tablo arasında geçiş
-			if m.state == stateInput && len(m.results) > 0 {
-				m.state = stateHistory
-				m.inputFocused = false
-				m.textInput.Blur()
-			} else if m.state == stateHistory {
-				m.state = stateInput
-				m.inputFocused = true
-				m.textInput.Focus()
-				return m, textinput.Blink
-			}
-		case "enter":
-			if m.state == stateInput && m.textInput.Value() != "" {
-				// Yeni sorgu
-				domain := strings.TrimSpace(m.textInput.Value())
-				if isValidDomain(domain) {
-					m.state = stateQuerying
-					m.queryDomain = domain
-					m.refreshingIdx = -1 // Yeni sorgu
-					m.currentMsg = "Session başlatılıyor..."
-					return m, tea.Batch(m.spinner.Tick, m.startQuery(domain))
-				} else {
-					m.err = fmt.Errorf("geçersiz domain: %s", domain)
-				}
-			} else if m.state == stateHistory && len(m.results) > 0 {
-				// Geçmişten seçilen domain'i tekrar sorgula
-				selectedIdx := m.table.Cursor()
-				if selectedIdx >= 0 && selectedIdx < len(m.results) {
-					domain := m.results[selectedIdx].Domain
-					m.state = stateQuerying
-					m.queryDomain = domain
-					m.refreshingIdx = selectedIdx // Güncellenecek index
-					m.currentMsg = "Yeniden sorgulanıyor..."
-					return m, tea.Batch(m.spinner.Tick, m.startQuery(domain))
-				}
-			} else if m.state == stateResult {
-				// Yeni sorgu için input'a dön
-				m.state = stateInput
-				m.textInput.SetValue("")
-				m.textInput.Focus()
-				m.inputFocused = true
-				m.err = nil
-				return m, textinput.Blink
-			}
-		case "esc":
-			if m.state == stateResult {
-				m.state = stateInput
-				m.textInput.Focus()
-				m.inputFocused = true
-				m.err = nil
-				return m, textinput.Blink
-			} else if m.state == stateHistory {
-				m.state = stateInput
-				m.textInput.Focus()
-				m.inputFocused = true
-				return m, textinput.Blink
-			}
+	if key, ok := msg.(tea.KeyMsg); ok {
+		if cmd := m.handleKey(key.String()); cmd != nil {
+			return m, cmd
 		}
-
-	case tea.WindowSizeMsg:
-		m.width = msg.Width
-		m.height = msg.Height
-
-	case spinner.TickMsg:
-		if m.state == stateQuerying {
-			var cmd tea.Cmd
-			m.spinner, cmd = m.spinner.Update(msg)
-			cmds = append(cmds, cmd)
-		}
-
-	case queryProgressMsg:
-		m.currentMsg = msg.message
-
-	case queryResultMsg:
-		m.state = stateResult
-		if m.refreshingIdx >= 0 && m.refreshingIdx < len(m.results) {
-			m.results[m.refreshingIdx] = msg.result
-			m.lastQueriedIdx = m.refreshingIdx
-		} else {
-			m.results = append(m.results, msg.result)
-			m.lastQueriedIdx = len(m.results) - 1
-		}
-		m.refreshingIdx = -1
-		m.updateTable()
-		if err := saveHistory(m.results); err != nil {
-			m.err = err
-		}
-
-	case queryErrorMsg:
-		m.state = stateResult
-		m.err = msg.err
-		m.refreshingIdx = -1
-		m.lastQueriedIdx = -1
+	} else {
+		cmds = append(cmds, m.handleEvent(msg))
 	}
 
 	// Input güncellemesi
@@ -360,6 +243,162 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, tea.Batch(cmds...)
+}
+
+// handleKey runs the action of a key. It returns nil when the focused component must
+// still receive the key.
+func (m *tuiModel) handleKey(key string) tea.Cmd {
+	switch key {
+	case "ctrl+c":
+		return tea.Quit
+	case "q":
+		if m.state == stateHistory || m.state == stateResult {
+			return tea.Quit
+		}
+	case "ctrl+d":
+		m.clearHistory()
+	case "tab":
+		return m.toggleHistory()
+	case "enter":
+		return m.handleEnter()
+	case "esc":
+		return m.handleEsc()
+	}
+	return nil
+}
+
+// handleEvent applies a message that is not a key press.
+func (m *tuiModel) handleEvent(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+
+	case spinner.TickMsg:
+		if m.state == stateQuerying {
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			return cmd
+		}
+
+	case queryResultMsg:
+		m.storeResult(msg.result)
+
+	case queryErrorMsg:
+		m.state = stateResult
+		m.err = msg.err
+		m.refreshingIdx = -1
+		m.lastQueriedIdx = -1
+	}
+	return nil
+}
+
+// focusInput opens the input screen and gives the focus to the text input.
+func (m *tuiModel) focusInput() tea.Cmd {
+	m.state = stateInput
+	m.inputFocused = true
+	m.textInput.Focus()
+	return textinput.Blink
+}
+
+// clearHistory deletes the saved queries on the input and history screens.
+func (m *tuiModel) clearHistory() {
+	if (m.state != stateInput && m.state != stateHistory) || len(m.results) == 0 {
+		return
+	}
+	m.results = []QueryResult{}
+	m.updateTable()
+	if err := saveHistory(m.results); err != nil {
+		m.err = err
+	}
+	m.focusInput()
+}
+
+// toggleHistory moves the focus between the text input and the history table.
+func (m *tuiModel) toggleHistory() tea.Cmd {
+	if m.state == stateHistory {
+		return m.focusInput()
+	}
+	if m.state == stateInput && len(m.results) > 0 {
+		m.state = stateHistory
+		m.inputFocused = false
+		m.textInput.Blur()
+	}
+	return nil
+}
+
+func (m *tuiModel) handleEnter() tea.Cmd {
+	switch m.state {
+	case stateInput:
+		return m.submitInput()
+	case stateHistory:
+		return m.refreshSelected()
+	case stateResult:
+		m.textInput.SetValue("")
+		m.err = nil
+		return m.focusInput()
+	}
+	return nil
+}
+
+func (m *tuiModel) handleEsc() tea.Cmd {
+	switch m.state {
+	case stateResult:
+		m.err = nil
+		return m.focusInput()
+	case stateHistory:
+		return m.focusInput()
+	}
+	return nil
+}
+
+// submitInput queries the typed domain.
+func (m *tuiModel) submitInput() tea.Cmd {
+	if m.textInput.Value() == "" {
+		return nil
+	}
+	domain := strings.TrimSpace(m.textInput.Value())
+	if !isValidDomain(domain) {
+		m.err = fmt.Errorf("geçersiz domain: %s", domain)
+		return nil
+	}
+	return m.beginQuery(domain, -1, "Session başlatılıyor...")
+}
+
+// refreshSelected queries the domain of the selected history row again.
+func (m *tuiModel) refreshSelected() tea.Cmd {
+	selectedIdx := m.table.Cursor()
+	if selectedIdx < 0 || selectedIdx >= len(m.results) {
+		return nil
+	}
+	return m.beginQuery(m.results[selectedIdx].Domain, selectedIdx, "Yeniden sorgulanıyor...")
+}
+
+// beginQuery starts a query. The result replaces the row refreshingIdx, or becomes a
+// new row when refreshingIdx is -1.
+func (m *tuiModel) beginQuery(domain string, refreshingIdx int, message string) tea.Cmd {
+	m.state = stateQuerying
+	m.queryDomain = domain
+	m.refreshingIdx = refreshingIdx
+	m.currentMsg = message
+	return tea.Batch(m.spinner.Tick, m.startQuery(domain))
+}
+
+// storeResult adds a finished query to the history, or replaces the refreshed row.
+func (m *tuiModel) storeResult(result QueryResult) {
+	m.state = stateResult
+	if m.refreshingIdx >= 0 && m.refreshingIdx < len(m.results) {
+		m.results[m.refreshingIdx] = result
+		m.lastQueriedIdx = m.refreshingIdx
+	} else {
+		m.results = append(m.results, result)
+		m.lastQueriedIdx = len(m.results) - 1
+	}
+	m.refreshingIdx = -1
+	m.updateTable()
+	if err := saveHistory(m.results); err != nil {
+		m.err = err
+	}
 }
 
 func (m *tuiModel) updateTable() {
@@ -414,77 +453,100 @@ func (m tuiModel) View() string {
 
 	switch m.state {
 	case stateInput:
-		s.WriteString("Domain girin:\n\n")
-		s.WriteString(inputStyle.Render(m.textInput.View()) + "\n")
-
-		if m.err != nil {
-			s.WriteString("\n" + errorStyle.Render("❌ "+m.err.Error()) + "\n")
-		}
-
-		if len(m.results) > 0 {
-			s.WriteString("\n📊 Önceki Sorgular " + infoStyle.Render("(Tab ile seç)") + ":\n\n")
-			s.WriteString(m.table.View() + "\n")
-		}
-
-		if len(m.results) > 0 {
-			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Tab] Geçmişe Git • [Ctrl+D] Temizle • [Ctrl+C] Çıkış"))
-		} else {
-			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Ctrl+C] Çıkış"))
-		}
-
+		s.WriteString(m.viewInput())
 	case stateHistory:
-		s.WriteString("Domain girin:\n\n")
-		s.WriteString(infoStyle.Render(m.textInput.View()) + "\n")
-
-		s.WriteString("\n📊 Geçmiş Sorgular " + successStyle.Render("(↑↓ ile seç, Enter ile yenile)") + ":\n\n")
-		s.WriteString(m.table.View() + "\n")
-
-		s.WriteString(helpStyle.Render("\n[Enter] Seçili Sorguyu Yenile • [Tab/Esc] Geri • [Ctrl+D] Temizle • [Q] Çıkış"))
-
+		s.WriteString(m.viewHistory())
 	case stateQuerying:
-		s.WriteString(m.spinner.View() + " " + m.currentMsg + "\n")
-		s.WriteString(helpStyle.Render("\nSorgulanıyor: " + m.queryDomain))
-
+		s.WriteString(m.viewQuerying())
 	case stateResult:
-		if m.err != nil {
-			s.WriteString(errorStyle.Render("❌ Hata: "+m.err.Error()) + "\n")
-		} else if m.lastQueriedIdx >= 0 && m.lastQueriedIdx < len(m.results) {
-			lastResult := m.results[m.lastQueriedIdx]
-
-			// Son sonuç detayları
-			var detail strings.Builder
-			detail.WriteString(fmt.Sprintf("📌 Domain: %s\n", lastResult.Domain))
-			detail.WriteString(fmt.Sprintf("⏱️  Süre: %s\n\n", lastResult.QueryDurationFormatted))
-
-			if lastResult.EngelliMi {
-				detail.WriteString(blockedStyle.Render("🚫 DURUM: ENGELLİ") + "\n\n")
-				if lastResult.KararTarihi != "" {
-					detail.WriteString(fmt.Sprintf("📅 Karar Tarihi: %s\n", lastResult.KararTarihi))
-				}
-				if lastResult.DosyaNumarasi != "" {
-					detail.WriteString(fmt.Sprintf("📋 Dosya No: %s\n", lastResult.DosyaNumarasi))
-				}
-				if lastResult.Mahkeme != "" {
-					detail.WriteString(fmt.Sprintf("⚖️  Mahkeme: %s\n", lastResult.Mahkeme))
-				}
-			} else {
-				detail.WriteString(accessibleStyle.Render("✅ DURUM: ERİŞİLEBİLİR") + "\n\n")
-				detail.WriteString("Bu site hakkında engel kararı bulunmamaktadır.\n")
-			}
-
-			s.WriteString(boxStyle.Render(detail.String()) + "\n")
-
-			// Tüm sonuçlar tablosu
-			if len(m.results) > 1 {
-				s.WriteString("\n📊 Tüm Sorgular:\n\n")
-				s.WriteString(m.table.View() + "\n")
-			}
-		}
-
-		s.WriteString(helpStyle.Render("\n[Enter] Yeni Sorgu • [Q] Çıkış"))
+		s.WriteString(m.viewResult())
 	}
 
 	return s.String()
+}
+
+func (m tuiModel) viewInput() string {
+	var s strings.Builder
+	s.WriteString("Domain girin:\n\n")
+	s.WriteString(inputStyle.Render(m.textInput.View()) + "\n")
+
+	if m.err != nil {
+		s.WriteString("\n" + errorStyle.Render("❌ "+m.err.Error()) + "\n")
+	}
+
+	if len(m.results) > 0 {
+		s.WriteString("\n📊 Önceki Sorgular " + infoStyle.Render("(Tab ile seç)") + ":\n\n")
+		s.WriteString(m.table.View() + "\n")
+	}
+
+	if len(m.results) > 0 {
+		s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Tab] Geçmişe Git • [Ctrl+D] Temizle • [Ctrl+C] Çıkış"))
+	} else {
+		s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Ctrl+C] Çıkış"))
+	}
+
+	return s.String()
+}
+
+func (m tuiModel) viewHistory() string {
+	var s strings.Builder
+	s.WriteString("Domain girin:\n\n")
+	s.WriteString(infoStyle.Render(m.textInput.View()) + "\n")
+
+	s.WriteString("\n📊 Geçmiş Sorgular " + successStyle.Render("(↑↓ ile seç, Enter ile yenile)") + ":\n\n")
+	s.WriteString(m.table.View() + "\n")
+
+	s.WriteString(helpStyle.Render("\n[Enter] Seçili Sorguyu Yenile • [Tab/Esc] Geri • [Ctrl+D] Temizle • [Q] Çıkış"))
+
+	return s.String()
+}
+
+func (m tuiModel) viewQuerying() string {
+	return m.spinner.View() + " " + m.currentMsg + "\n" +
+		helpStyle.Render("\nSorgulanıyor: "+m.queryDomain)
+}
+
+func (m tuiModel) viewResult() string {
+	var s strings.Builder
+	if m.err != nil {
+		s.WriteString(errorStyle.Render("❌ Hata: "+m.err.Error()) + "\n")
+	} else if m.lastQueriedIdx >= 0 && m.lastQueriedIdx < len(m.results) {
+		s.WriteString(boxStyle.Render(resultDetail(m.results[m.lastQueriedIdx])) + "\n")
+
+		// Table of all results
+		if len(m.results) > 1 {
+			s.WriteString("\n📊 Tüm Sorgular:\n\n")
+			s.WriteString(m.table.View() + "\n")
+		}
+	}
+
+	s.WriteString(helpStyle.Render("\n[Enter] Yeni Sorgu • [Q] Çıkış"))
+	return s.String()
+}
+
+// resultDetail returns the text of the result box.
+func resultDetail(lastResult QueryResult) string {
+	var detail strings.Builder
+	detail.WriteString(fmt.Sprintf("📌 Domain: %s\n", lastResult.Domain))
+	detail.WriteString(fmt.Sprintf("⏱️  Süre: %s\n\n", lastResult.QueryDurationFormatted))
+
+	if lastResult.EngelliMi {
+		detail.WriteString(blockedStyle.Render("🚫 DURUM: ENGELLİ") + "\n\n")
+		if lastResult.KararTarihi != "" {
+			detail.WriteString(fmt.Sprintf("📅 Karar Tarihi: %s\n", lastResult.KararTarihi))
+		}
+		if lastResult.DosyaNumarasi != "" {
+			detail.WriteString(fmt.Sprintf("📋 Dosya No: %s\n", lastResult.DosyaNumarasi))
+		}
+		if lastResult.Mahkeme != "" {
+			detail.WriteString(fmt.Sprintf("⚖️  Mahkeme: %s\n", lastResult.Mahkeme))
+		}
+	} else {
+		detail.WriteString(accessibleStyle.Render("✅ DURUM: ERİŞİLEBİLİR") + "\n\n")
+		detail.WriteString("Bu site hakkında engel kararı bulunmamaktadır.\n")
+	}
+
+	return detail.String()
 }
 
 // runTUI TUI modunu başlatır
