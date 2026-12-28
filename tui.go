@@ -103,13 +103,21 @@ func resolveLink(path string) (string, error) {
 
 // writeFileAtomic replaces the file at path with data. An interrupted write leaves the
 // old file complete, because the data goes to a temporary file in the same directory
-// first. The temporary name ends in "~", which .gitignore covers.
+// first. The temporary name ends in "~", which .gitignore covers. The new file keeps the
+// mode of the old one.
 func writeFileAtomic(path string, data []byte) error {
+	mode := os.FileMode(0o644)
+	info, err := os.Stat(path)
+	if err == nil {
+		mode = info.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*~")
 	if err != nil {
 		return err
 	}
-	if err := writeAndClose(tmp, data); err != nil {
+	if err := writeAndClose(tmp, data, mode); err != nil {
 		return errors.Join(err, os.Remove(tmp.Name()))
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
@@ -120,9 +128,9 @@ func writeFileAtomic(path string, data []byte) error {
 
 // writeAndClose writes data to file, flushes it to the disk and closes the file. The
 // file is closed on every path.
-func writeAndClose(file *os.File, data []byte) error {
+func writeAndClose(file *os.File, data []byte, mode os.FileMode) error {
 	_, err := file.Write(data)
-	return errors.Join(err, file.Chmod(0644), file.Sync(), file.Close())
+	return errors.Join(err, file.Chmod(mode), file.Sync(), file.Close())
 }
 
 // TUI stilleri

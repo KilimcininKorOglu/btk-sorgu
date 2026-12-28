@@ -161,6 +161,28 @@ func TestSaveHistoryKeepsSymbolicLink(t *testing.T) {
 	}
 }
 
+// A history that the user made private stays private.
+func TestSaveHistoryKeepsFileMode(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, want := range []os.FileMode{0o644, 0o600} {
+		if want != 0o644 {
+			if err := os.Chmod(historyFileName, want); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := saveHistory([]QueryResult{{Domain: "example.com"}}); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(historyFileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("mode = %o, want %o", info.Mode().Perm(), want)
+		}
+	}
+}
+
 // A finished save leaves no temporary file beside the history file.
 func TestSaveHistoryLeavesNoTemporaryFile(t *testing.T) {
 	t.Chdir(t.TempDir())
