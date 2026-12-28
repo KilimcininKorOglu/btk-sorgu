@@ -214,7 +214,7 @@ func isValidDomain(domain string) bool {
 	if domain == "" {
 		return false
 	}
-	domainRegex := regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$`)
+	domainRegex := regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,}|[xX][nN]--[a-zA-Z0-9-]{0,58}[a-zA-Z0-9])$`)
 	return domainRegex.MatchString(domain)
 }
 

@@ -2,8 +2,35 @@ package main
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
+
+// The last label is a word or the ASCII form of an internationalized one (RFC 5890). A
+// label has at most 63 characters (RFC 1035).
+func TestIsValidDomain(t *testing.T) {
+	cases := map[string]bool{
+		"example.com":                            true,
+		"a-b.example.com":                        true,
+		"xn--e1afmkfd.xn--p1ai":                  true,
+		"example.XN--P1AI":                       true,
+		"example.xn--" + strings.Repeat("a", 59): true,
+		"example.xn--" + strings.Repeat("a", 60): false,
+		"example.xn--":                           false,
+		"example.xn--p1ai-":                      false,
+		"example.p1ai":                           false,
+		"192.0.2.1":                              false,
+		"example":                                false,
+		"-a.example.com":                         false,
+		"a b.example.com":                        false,
+		"":                                       false,
+	}
+	for domain, want := range cases {
+		if got := isValidDomain(domain); got != want {
+			t.Errorf("isValidDomain(%q) = %v, want %v", domain, got, want)
+		}
+	}
+}
 
 func TestParseHTMLReadsDecisions(t *testing.T) {
 	adminText := "blocked.example.com, 01/02/2025 tarihli ve 490.05.01.2025.-772086 sayılı " +
