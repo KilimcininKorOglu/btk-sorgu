@@ -147,6 +147,7 @@ type tuiModel struct {
 	results        []QueryResult
 	currentMsg     string
 	err            error
+	saveErr        error // The last result is valid, but the history was not saved
 	width          int
 	height         int
 	apiKey         string
@@ -410,9 +411,7 @@ func (m *tuiModel) storeResult(result QueryResult) {
 	}
 	m.refreshingIdx = -1
 	m.updateTable()
-	if err := saveHistory(m.results); err != nil {
-		m.err = err
-	}
+	m.saveErr = saveHistory(m.results)
 }
 
 func (m *tuiModel) updateTable() {
@@ -526,6 +525,9 @@ func (m tuiModel) viewResult() string {
 		s.WriteString(errorStyle.Render("❌ Hata: "+m.err.Error()) + "\n")
 	} else if m.lastQueriedIdx >= 0 && m.lastQueriedIdx < len(m.results) {
 		s.WriteString(boxStyle.Render(resultDetail(m.results[m.lastQueriedIdx])) + "\n")
+		if m.saveErr != nil {
+			s.WriteString(errorStyle.Render("❌ Geçmiş kaydedilemedi: "+m.saveErr.Error()) + "\n")
+		}
 
 		// Table of all results
 		if len(m.results) > 1 {

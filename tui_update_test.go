@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -186,6 +187,21 @@ func TestQueryErrorIsShownAndCleared(t *testing.T) {
 	m, _ = send(t, m, keyEsc)
 	assertState(t, m, stateInput)
 	assertError(t, m.err, "")
+}
+
+// The answer of a successful query stays visible when the history cannot be saved.
+func TestResultIsShownWhenSaveFails(t *testing.T) {
+	m := newTestModel(t)
+	if err := os.Chmod(".", 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(".", 0o755); err != nil {
+			t.Error(err)
+		}
+	})
+	m, _ = send(t, m, queryResultMsg{result: QueryResult{Domain: "new.example.com", Status: true}})
+	assertContains(t, "view", m.View(), "Domain: new.example.com", "Geçmiş kaydedilemedi", "permission denied")
 }
 
 func TestEscLeavesHistory(t *testing.T) {
