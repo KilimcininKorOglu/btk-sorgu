@@ -124,6 +124,7 @@ type PromptFeedback struct {
 // Global değişkenler
 var (
 	jsonOutput bool
+	quietLog   bool
 	client     *http.Client
 )
 
@@ -168,9 +169,10 @@ func loadEnvFile() {
 	}
 }
 
-// log JSON modunda sessiz, normal modda yazdırır
+// log prints a progress line to the standard output. It prints nothing in JSON mode
+// and in the TUI.
 func log(format string, args ...interface{}) {
-	if !jsonOutput {
+	if !jsonOutput && !quietLog {
 		fmt.Printf(format+"\n", args...)
 	}
 }

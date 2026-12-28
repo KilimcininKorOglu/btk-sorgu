@@ -370,7 +370,10 @@ func (m *tuiModel) updateTable() {
 
 func (m tuiModel) startQuery(domain string) tea.Cmd {
 	return func() tea.Msg {
-		// HTTP client oluştur
+		// The TUI owns the terminal, so progress lines would corrupt the screen.
+		quietLog = true
+
+		// Create the HTTP client.
 		client = createHTTPClient()
 
 		result := querySingleDomain(domain, m.apiKey)
