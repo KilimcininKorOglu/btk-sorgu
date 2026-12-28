@@ -1,78 +1,70 @@
-name: Cleanup Artifacts and Caches
+name: Cleanup Artifacts
 
-# An artifact left in the store keeps occupying the repository quota until it is
-# removed, and a full store makes every later upload fail with "Artifact storage
-# quota has been hit". This workflow deletes the leftovers once a day so the quota
-# stays free, whether the artifact came from CI, a release run or a manual run.
+# A workflow artifact serves no purpose after the run that uploaded it, and a full
+# artifact store makes every later upload fail with "Artifact storage quota has been
+# hit". This workflow deletes the leftovers.
 #
-# A cache follows different rules: GitHub evicts one after 7 unused days and drops
-# the least recently used entry above the 10 GB repository limit. What those rules
-# miss is a cache written for a ref nobody builds again, so the second step deletes
-# the caches of deleted branches and closed pull requests. The caches of live
-# branches stay, so the next CI run still starts warm.
+# It also deletes Actions caches that no later run can read: a cache of a deleted
+# branch, of a closed pull request or of a release tag (a tag run saves under the tag
+# ref, which neither the next tag nor the default branch may restore), and a cache
+# that nobody read for CACHE_IDLE_DAYS, and a cache that a newer cache of the same ref
+# and key prefix replaced. Such caches only fill the 10 GB quota, and a
+# full quota evicts the warm caches of the default branch first.
 
 on:
   schedule:
-    # 04:07 UTC daily. An off-hour, off-minute slot keeps this away from the
-    # release runs and away from the crowded top of the hour.
+    # 04:07 UTC daily. The off-minute slot avoids the crowded top of the hour.
     - cron: '7 4 * * *'
   workflow_dispatch:
     inputs:
       max_age_days:
-        # Artifacts only. The cache step selects by ref, never by age. Leave it
-        # empty to use DEFAULT_MAX_AGE_DAYS below.
         description: 'Delete artifacts older than this many days (0 = delete all)'
         required: false
-
-env:
-  # The retention this repository wants, in ONE place. A scheduled run carries no
-  # inputs, so the step below must not fall back to a second literal: raising the
-  # input default alone would leave the daily run on the old value. Raise this to
-  # keep an artifact that somebody downloads by hand days later.
-  DEFAULT_MAX_AGE_DAYS: '1'
+        default: '1'
+      dry_run:
+        description: 'List what would be deleted, delete nothing'
+        type: boolean
+        default: false
 
 permissions:
-  # A permissions block sets every scope it does not name to no access, so the
-  # cache step needs its two read scopes spelled out: contents for the branch
-  # list, pull-requests for the state of a pull request.
   actions: write
+  # The cache step reads the branches and the state of pull requests.
   contents: read
   pull-requests: read
 
-# A scheduled run and a manual run can overlap. Two runs deleting the same
-# artifact or cache make each other fail, so let one finish first.
 concurrency:
   group: cleanup-artifacts
   cancel-in-progress: false
 
+env:
+  # A cache that nobody read for this many days is deleted. GitHub evicts an unread
+  # cache after 7 days on its own, so this only removes what the eviction missed.
+  CACHE_IDLE_DAYS: 14
+  DRY_RUN: ${{ inputs.dry_run || false }}
+
 jobs:
-  cleanup:
-    name: Delete leftover artifacts and caches
-    runs-on: ubuntu-latest
+  artifacts:
+    name: Delete old build artifacts
+    runs-on: ubuntu-26.04
     steps:
       - name: Delete artifacts
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            // An empty input field must NOT read as 0, because 0 deletes every
-            // artifact. Only an explicit number overrides the repository default.
-            const fallback = Number(process.env.DEFAULT_MAX_AGE_DAYS);
-            const raw = context.payload.inputs?.max_age_days;
-            const maxAgeDays = raw === undefined || String(raw).trim() === ''
-              ? fallback
-              : Number(raw);
+            const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            // An empty input field must not read as 0, because 0 deletes every artifact.
+            const raw = String(context.payload.inputs?.max_age_days ?? '').trim();
+            const maxAgeDays = raw === '' ? 1 : Number(raw);
             if (!Number.isFinite(maxAgeDays) || maxAgeDays < 0) {
-              core.setFailed(
-                `max age is not a non-negative number: input=${raw} ` +
-                `default=${process.env.DEFAULT_MAX_AGE_DAYS}`
-              );
+              core.setFailed(`max_age_days is not a non-negative number: ${raw}`);
               return;
             }
             const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
 
             const artifacts = await github.paginate(
               github.rest.actions.listArtifactsForRepo,
-              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+              { owner, repo, per_page: 100 }
             );
 
             let deleted = 0, freed = 0, kept = 0, failed = 0;
@@ -81,26 +73,27 @@ jobs:
               // so delete it regardless of age.
               const old = new Date(artifact.created_at).getTime() < cutoff;
               if (!old && !artifact.expired) { kept++; continue; }
-              try {
-                await github.rest.actions.deleteArtifact({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  artifact_id: artifact.id,
-                });
-                deleted++;
-                freed += artifact.size_in_bytes;
-              } catch (err) {
-                // A concurrent run may delete the same artifact first. Report the
-                // count instead of failing the whole job.
-                failed++;
-                core.warning(`delete ${artifact.id} (${artifact.name}): ${err.message}`);
+              if (dryRun) {
+                core.info(`would delete artifact ${artifact.id} (${artifact.name})`);
+              } else {
+                try {
+                  await github.rest.actions.deleteArtifact({ owner, repo, artifact_id: artifact.id });
+                } catch (err) {
+                  // A concurrent run may delete the same artifact first. Report the
+                  // count instead of failing the whole job.
+                  failed++;
+                  core.warning(`delete ${artifact.id} (${artifact.name}): ${err.message}`);
+                  continue;
+                }
               }
+              deleted++;
+              freed += artifact.size_in_bytes;
             }
 
             const mib = (freed / 1024 / 1024).toFixed(1);
-            core.info(`scanned=${artifacts.length} deleted=${deleted} kept=${kept} failed=${failed} freed=${mib} MiB`);
+            core.info(`dry_run=${dryRun} scanned=${artifacts.length} deleted=${deleted} kept=${kept} failed=${failed} freed=${mib} MiB`);
             await core.summary
-              .addHeading('Artifact cleanup')
+              .addHeading(dryRun ? 'Artifact cleanup (dry run)' : 'Artifact cleanup')
               .addTable([
                 [{ data: 'Metric', header: true }, { data: 'Value', header: true }],
                 ['Scanned', String(artifacts.length)],
@@ -111,34 +104,30 @@ jobs:
               ])
               .write();
 
-      - name: Delete caches of dead branches and closed pull requests
-        # A failed artifact step must not hide the cache quota, and the other way
-        # around. Each step reports its own counts.
-        if: always()
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+  caches:
+    name: Delete unreadable, idle and replaced caches
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Delete caches
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            const idleCutoff = Date.now() - Number(process.env.CACHE_IDLE_DAYS) * 24 * 60 * 60 * 1000;
 
             const caches = await github.paginate(
               github.rest.actions.getActionsCacheList,
               { owner, repo, per_page: 100 }
             );
-
-            // One listing instead of one lookup per cache, and it avoids passing a
-            // branch name with slashes through a URL path parameter.
             const branchRefs = new Set(
-              (await github.paginate(
-                github.rest.repos.listBranches,
-                { owner, repo, per_page: 100 }
-              )).map((branch) => `refs/heads/${branch.name}`)
+              (await github.paginate(github.rest.repos.listBranches, { owner, repo, per_page: 100 }))
+                .map((branch) => `refs/heads/${branch.name}`)
             );
 
             async function pullIsOpen(number) {
               try {
-                const { data } = await github.rest.pulls.get({
-                  owner, repo, pull_number: number,
-                });
+                const { data } = await github.rest.pulls.get({ owner, repo, pull_number: number });
                 return data.state === 'open';
               } catch (err) {
                 // A deleted pull request cannot receive another build.
@@ -147,41 +136,63 @@ jobs:
               }
             }
 
+            // Whether a later run can still read the caches of the ref.
             async function refIsLive(ref) {
               const pull = ref.match(/^refs\/pull\/(\d+)\//);
               if (pull) return pullIsOpen(Number(pull[1]));
+              // A tag builds once, and no other ref may restore its caches. GitHub
+              // reports such a ref as refs/tags/<tag> or refs/heads/refs/tags/<tag>.
+              if (ref.includes('/tags/')) return false;
               if (ref.startsWith('refs/heads/')) return branchRefs.has(ref);
-              // A tag ref or a shape this step does not know: never guess, keep it.
+              // A shape this step does not know: never guess, keep it.
               return true;
+            }
+
+            // A cache key that ends in a hash of its inputs gets a new entry beside the old
+            // one at every input change, and every entry stays read within CACHE_IDLE_DAYS.
+            // A run of the current inputs restores the newest entry of the ref and key
+            // prefix, so only that one is kept. A key that does not end in a hex hash of at
+            // least 7 digits forms its own group, because its last part can name a target.
+            function groupOf(entry) {
+              const prefix = entry.key.replace(/-[0-9a-f]{7,}$/, '');
+              return prefix === entry.key ? `${entry.ref} ${entry.id}` : `${entry.ref} ${prefix}`;
+            }
+            const newest = new Map();
+            for (const entry of caches) {
+              const top = newest.get(groupOf(entry));
+              if (!top || entry.created_at > top.created_at) newest.set(groupOf(entry), entry);
             }
 
             // Cache the verdict per ref, because one ref carries many caches.
             const verdicts = new Map();
             let deleted = 0, freed = 0, kept = 0, failed = 0;
-
             for (const entry of caches) {
               if (!verdicts.has(entry.ref)) {
                 verdicts.set(entry.ref, await refIsLive(entry.ref));
               }
-              if (verdicts.get(entry.ref)) { kept++; continue; }
-              try {
-                await github.rest.actions.deleteActionsCacheById({
-                  owner, repo, cache_id: entry.id,
-                });
-                deleted++;
-                freed += entry.size_in_bytes;
-              } catch (err) {
-                // A concurrent run may delete the same cache first. Report the
-                // count instead of failing the whole job.
-                failed++;
-                core.warning(`delete cache ${entry.id} (${entry.key} @ ${entry.ref}): ${err.message}`);
+              const idle = new Date(entry.last_accessed_at).getTime() < idleCutoff;
+              const replaced = newest.get(groupOf(entry)) !== entry;
+              if (verdicts.get(entry.ref) && !idle && !replaced) { kept++; continue; }
+              if (dryRun) {
+                core.info(`would delete cache ${entry.id} (${entry.key} @ ${entry.ref})`);
+              } else {
+                try {
+                  await github.rest.actions.deleteActionsCacheById({ owner, repo, cache_id: entry.id });
+                } catch (err) {
+                  // A concurrent run or GitHub's own eviction may delete it first.
+                  failed++;
+                  core.warning(`delete cache ${entry.id} (${entry.key} @ ${entry.ref}): ${err.message}`);
+                  continue;
+                }
               }
+              deleted++;
+              freed += entry.size_in_bytes;
             }
 
             const mib = (freed / 1024 / 1024).toFixed(1);
-            core.info(`scanned=${caches.length} deleted=${deleted} kept=${kept} failed=${failed} freed=${mib} MiB`);
+            core.info(`dry_run=${dryRun} scanned=${caches.length} deleted=${deleted} kept=${kept} failed=${failed} freed=${mib} MiB`);
             await core.summary
-              .addHeading('Cache cleanup')
+              .addHeading(dryRun ? 'Cache cleanup (dry run)' : 'Cache cleanup')
               .addTable([
                 [{ data: 'Metric', header: true }, { data: 'Value', header: true }],
                 ['Scanned', String(caches.length)],
