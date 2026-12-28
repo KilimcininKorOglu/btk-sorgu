@@ -493,20 +493,16 @@ func parseHTML(html string) QueryResult {
 		return result
 	}
 
-	// Engel yok mesajı kontrolü - sadece engelliMi false ise çalışır
-	noBlockPatterns := []string{
-		"herhangi bir idari karar bulunmamaktadır",
-		"herhangi bir yargı kararı bulunmamaktadır",
+	// Only a known message means that no decision exists.
+	noBlockRegex := regexp.MustCompile(`(?i)herhangi bir (?:idari|yargı) kararı? bulunmamaktadır|engel.{0,20} bulunmamaktadır`)
+	if noBlockRegex.MatchString(result.TurkceAciklama) {
+		result.TurkceAciklama = "Bu site hakkında herhangi bir engel kararı bulunmamaktadır."
+		return result
 	}
 
-	for _, pattern := range noBlockPatterns {
-		if strings.Contains(strings.ToLower(result.TurkceAciklama), strings.ToLower(pattern)) {
-			result.EngelliMi = false
-			result.TurkceAciklama = "Bu site hakkında herhangi bir engel kararı bulunmamaktadır."
-			break
-		}
-	}
-
+	// Any other text is a failure, because "accessible" could be a false answer.
+	result.Status = false
+	result.Error = "BTK yanıtı anlaşılamadı: " + strings.TrimSpace(result.TurkceAciklama+" "+result.IngilizceAciklama)
 	return result
 }
 

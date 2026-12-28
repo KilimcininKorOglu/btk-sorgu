@@ -49,6 +49,34 @@ func TestParseHTMLRejectsUnknownPage(t *testing.T) {
 	}
 }
 
+// A text that is neither a block nor a known no-block message is a failure that shows the
+// text of BTK, because "accessible" could be a false answer.
+func TestParseHTMLRejectsUnknownText(t *testing.T) {
+	cases := map[string]string{
+		"yazi2_2": "Sorgu şu anda yapılamıyor, lütfen daha sonra tekrar deneyiniz.",
+		"yazi3_1": "x.example.com has been blocked by the decision",
+	}
+	for class, text := range cases {
+		got := parseHTML(`<span class="` + class + `">` + text + `</span>`)
+		if got.Status {
+			t.Errorf("%s: result = %+v, want a failure", class, got)
+		}
+		assertContains(t, "error", got.Error, text)
+	}
+}
+
+func TestParseHTMLKnowsNoBlockMessages(t *testing.T) {
+	for _, text := range []string{
+		"x.example.com hakkında herhangi bir idari karar bulunmamaktadır.",
+		"x.example.com hakkında Herhangi bir yargı kararı bulunmamaktadır.",
+		"x.example.com için engelleme kararı bulunmamaktadır.",
+	} {
+		if got := parseHTML(btkPage(text)); !got.Status || got.EngelliMi {
+			t.Errorf("%q: result = %+v, want accessible", text, got)
+		}
+	}
+}
+
 type fixedResponse struct {
 	code int
 	body string
