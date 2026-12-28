@@ -12,7 +12,7 @@ Türkiye'de erişime engellenen web sitelerini [BTK Site Bilgileri Sorgu Sayfas�
 - JSON formatında temiz çıktı desteği
 - Her sorgu için süre ölçümü
 - TUI'da sorgu geçmişi ve yenileme
-- Otomatik yeniden deneme (3x)
+- CLI modunda CAPTCHA hatası sonrası otomatik yeniden deneme (toplam 3 deneme)
 - 30 saniye HTTP timeout
 
 ---
@@ -154,6 +154,8 @@ btk-sorgu --help
 | `--version`, `-v` | Versiyon bilgisini göster                   |
 | `--help`, `-h`    | Yardım mesajını göster                      |
 
+En az bir sorgu başarılıysa çıkış kodu 0 olur. Hiçbir sorgu başarılı olmazsa veya seçenekler yanlışsa çıkış kodu 1 olur.
+
 ---
 
 ## Liste Dosyası Formatı
@@ -237,20 +239,30 @@ Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 
 `.env` dosyası oluşturun veya ortam değişkeni ayarlayın.
 
-### "CAPTCHA çözülemedi"
+### "CAPTCHA kodu hatalı", "geçersiz CAPTCHA çıktısı" veya "CAPTCHA indirilemedi"
 
-- Gemini API anahtarınızın geçerli olduğundan emin olun
-- Araç otomatik olarak 3 kez yeniden dener
+- CLI modu bu hatalarda sorguyu toplam 3 kez dener
+- TUI modu bir kez dener, sorguyu yeniden başlatın
 
-### "Session başlatılamadı" hatası
+### "Gemini API anahtarı geçersiz" veya "Gemini API yetkilendirme hatası"
+
+- `GEMINI_API_KEY` değerini kontrol edin
+- Listenin kalanı sorgulanmaz
+
+### "Gemini API kota aşıldı"
+
+- Gemini kullanım sınırınız doldu, daha sonra yeniden deneyin
+- Listenin kalanı sorgulanmaz, bu siteler çıktıda "sorgulanmadı" olarak görünür
+
+### "session başlatılamadı"
 
 - İnternet bağlantınızı kontrol edin
 - BTK sunucusu geçici olarak erişilemez olabilir
 
-### "İstek zaman aşımı" hatası
+### "context deadline exceeded"
 
-- Ağ bağlantınızı kontrol edin
 - 30 saniye içinde yanıt alınamadı
+- Ağ bağlantınızı kontrol edin
 
 ---
 
@@ -293,9 +305,8 @@ btk-sorgu/
 
 ## Maliyet
 
-- **Gemini API:** Ücretsiz tier günde 60 istek/dakika destekler
-- Her CAPTCHA çözümü = 1 API isteği
-- Pratikte sınırsız kullanım
+- Her CAPTCHA çözümü = 1 Gemini API isteği
+- Ücretsiz kullanımın sınırları modele göre değişir: [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 
 ---
 
