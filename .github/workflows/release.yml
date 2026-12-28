@@ -81,6 +81,12 @@ jobs:
                 BUMP_TYPE="patch"
               fi
 
+              # The patch number never passes 9: the version after x.y.9 is x.(y+1).0
+              if [ "$PATCH" -gt 9 ]; then
+                MINOR=$((MINOR + 1))
+                PATCH=0
+              fi
+
               NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
             fi
           fi
