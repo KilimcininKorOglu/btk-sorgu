@@ -5,6 +5,9 @@ BUILD_DIR=bin
 DIST_DIR=dist
 GOOS=$(shell go env GOOS)
 GOARCH=$(shell go env GOARCH)
+# ".exe" on Windows, empty on other systems
+GOEXE=$(shell go env GOEXE)
+BINARY=$(BUILD_DIR)/$(BINARY_NAME)_$(GOOS)_$(GOARCH)$(GOEXE)
 # A tag name can hold shell characters and comes from every fetched repository, so only
 # the characters of a version stay.
 VERSION=$(shell (git describe --tags --always --dirty 2>/dev/null || echo "0.0.0") | tr -cd 'A-Za-z0-9._+-')
@@ -13,7 +16,7 @@ LDFLAGS=-s -w -X 'main.Version=$(VERSION:v%=%)'
 
 build:
 	@mkdir -p $(BUILD_DIR)
-	go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)_$(GOOS)_$(GOARCH) .
+	go build -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
 build-all:
 	@mkdir -p $(DIST_DIR)
@@ -46,7 +49,7 @@ bench:
 	go test -bench=. -benchmem ./...
 
 run: build
-	./$(BUILD_DIR)/$(BINARY_NAME)_$(GOOS)_$(GOARCH)
+	./$(BINARY)
 
 fmt:
 	go fmt ./...

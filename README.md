@@ -42,18 +42,17 @@ chmod +x btk-sorgu-linux-amd64
 
 ### Kaynak Koddan Derleme
 
-Go 1.26.12 veya daha yeni bir sürüm gerekir.
+Go 1.26.12 veya daha yeni bir sürüm ve GNU Make gerekir. Windows'ta komutları Git Bash içinde çalıştırın.
 
 ```bash
 git clone https://github.com/KilimcininKorOglu/btk-sorgu.git
 cd btk-sorgu
 ```
 
-| Sistem        | Komut             | Çıktı                              |
-|---------------|-------------------|------------------------------------|
-| Linux, macOS  | `make build`      | `bin/btk-sorgu_<sistem>_<işlemci>` |
-| Windows       | `build.bat build` | `bin\btk-sorgu.exe`                |
-| Tüm sistemler | `make build-all`  | `dist/` klasöründe altı dosya      |
+| Komut            | Derlediği sistem     | Çıktı                                                           |
+|------------------|----------------------|-----------------------------------------------------------------|
+| `make build`     | Kullandığınız sistem | `bin/btk-sorgu_<sistem>_<işlemci>`, Windows'ta `.exe` ile biter |
+| `make build-all` | Tüm sistemler        | `dist/` klasöründe altı dosya                                   |
 
 Bu belgedeki örneklerde programın adı `btk-sorgu` olarak geçer. Kendi dosyanızın adını ve yolunu yazın, örneğin `./btk-sorgu-linux-amd64`.
 
@@ -300,8 +299,7 @@ Her deneme bir Gemini API isteği kullanır. Ücretsiz kullanımın sınırları
 | `main.go`            | Ayarlar, sorgu, CAPTCHA çözümü, sayfa okuma ve CLI modu |
 | `tui.go`             | TUI modu ve sorgu geçmişi                               |
 | `*_test.go`          | Testler                                                 |
-| `Makefile`           | Linux ve macOS için derleme ve test komutları           |
-| `build.bat`          | Aynı komutların Windows sürümü                          |
+| `Makefile`           | Derleme, test ve denetim komutları                      |
 | `.env.example`       | Örnek ayar dosyası                                      |
 | `.github/workflows/` | Release ve temizlik için GitHub Actions dosyaları       |
 | `CHANGELOG.md`       | Sürümlerdeki değişiklikler                              |
