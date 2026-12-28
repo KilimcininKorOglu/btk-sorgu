@@ -153,9 +153,11 @@ jobs:
             echo "Tag v${{ steps.version.outputs.version }} does not exist, will create release"
           fi
 
+      # The action uploads the files to a draft and publishes it at the end. After a failed
+      # upload there is no tag, so a new run of the job continues with the same draft.
       - name: Create Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: BTK Sorgu v${{ steps.version.outputs.version }}
