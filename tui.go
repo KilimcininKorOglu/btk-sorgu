@@ -364,12 +364,13 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *tuiModel) updateTable() {
 	var rows []table.Row
 	for _, r := range m.results {
-		status := accessibleStyle.Render("✅ Erişilebilir")
+		// No styles here: the table counts color codes as cell width and cuts the text.
+		status := "✅ Erişilebilir"
 		if r.EngelliMi {
-			status = blockedStyle.Render("🚫 Engelli")
+			status = "🚫 Engelli"
 		}
 		if !r.Status {
-			status = errorStyle.Render("❌ Hata")
+			status = "❌ Hata"
 		}
 
 		mahkeme := r.Mahkeme
