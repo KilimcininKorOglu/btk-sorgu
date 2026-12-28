@@ -55,6 +55,8 @@ func TestFailedCaptchaDownload(t *testing.T) {
 			response.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
 			return response
 		}, "CAPTCHA indirilemedi: unexpected EOF", 3},
+		{"error page", func() *http.Response { return fakeResponse(http.StatusOK, "<html>maintenance</html>") },
+			"CAPTCHA indirilemedi: BTK resim yerine text/html", 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

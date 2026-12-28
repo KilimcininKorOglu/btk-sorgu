@@ -300,6 +300,10 @@ func getCaptcha() ([]byte, error) {
 	if len(imageData) == 0 {
 		return nil, fmt.Errorf("CAPTCHA resmi boş döndü")
 	}
+	// Only a text is rejected, because BTK can use an image format that Go does not know.
+	if contentType := http.DetectContentType(imageData); strings.HasPrefix(contentType, "text/") {
+		return nil, fmt.Errorf("CAPTCHA indirilemedi: BTK resim yerine %s gönderdi", contentType)
+	}
 
 	log("✅ CAPTCHA indirildi (%d bytes)", len(imageData))
 	return imageData, nil
