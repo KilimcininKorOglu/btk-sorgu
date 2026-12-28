@@ -428,9 +428,9 @@ func (m tuiModel) View() string {
 		}
 
 		if len(m.results) > 0 {
-			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Tab] Geçmişe Git • [Ctrl+D] Temizle • [Q] Çıkış"))
+			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Tab] Geçmişe Git • [Ctrl+D] Temizle • [Ctrl+C] Çıkış"))
 		} else {
-			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Q] Çıkış"))
+			s.WriteString(helpStyle.Render("\n[Enter] Sorgula • [Ctrl+C] Çıkış"))
 		}
 
 	case stateHistory:
