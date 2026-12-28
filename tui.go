@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,6 +149,7 @@ type tuiModel struct {
 	spinner        spinner.Model
 	table          table.Model
 	results        []QueryResult
+	saved          []QueryResult // Content of the history file at the last read or save
 	currentMsg     string
 	err            error
 	saveErr        error // The last result is valid, but the history was not saved
@@ -218,6 +220,7 @@ func newTUIModel(apiKey string) tuiModel {
 		spinner:        s,
 		table:          t,
 		results:        history,
+		saved:          slices.Clone(history),
 		apiKey:         apiKey,
 		refreshingIdx:  -1,
 		lastQueriedIdx: -1,
@@ -325,6 +328,8 @@ func (m *tuiModel) clearHistory() {
 	m.updateTable()
 	if err := saveHistory(m.results); err != nil {
 		m.err = err
+	} else {
+		m.saved = nil
 	}
 	m.focusInput()
 }
@@ -411,7 +416,40 @@ func (m *tuiModel) storeResult(result QueryResult) {
 	}
 	m.refreshingIdx = -1
 	m.updateTable()
-	m.saveErr = saveHistory(m.results)
+	m.saveErr = m.mergeAndSave()
+}
+
+// mergeAndSave saves the results together with the queries that another instance saved in
+// this directory since the last read. The new rows go to the end, so no index changes.
+func (m *tuiModel) mergeAndSave() error {
+	// saveHistory handles a file that cannot be read.
+	if current, err := readHistory(); err == nil {
+		m.results = append(m.results, addedQueries(m.saved, current)...)
+		m.saved = current
+		m.updateTable()
+	}
+	if err := saveHistory(m.results); err != nil {
+		return err
+	}
+	m.saved = slices.Clone(m.results)
+	return nil
+}
+
+// addedQueries returns the queries of current that are not in known.
+func addedQueries(known, current []QueryResult) []QueryResult {
+	count := map[QueryResult]int{}
+	for _, query := range known {
+		count[query]++
+	}
+	var added []QueryResult
+	for _, query := range current {
+		if count[query] == 0 {
+			added = append(added, query)
+			continue
+		}
+		count[query]--
+	}
+	return added
 }
 
 func (m *tuiModel) updateTable() {

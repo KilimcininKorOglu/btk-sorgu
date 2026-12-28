@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -81,6 +83,39 @@ func TestUnreadableHistoryIsKept(t *testing.T) {
 	}
 	if string(kept) != damaged {
 		t.Errorf("kept file = %q, want %q", kept, damaged)
+	}
+}
+
+// savedDomains returns the domains of the saved queries in alphabetical order.
+func savedDomains() string {
+	var domains []string
+	for _, query := range loadHistory() {
+		domains = append(domains, query.Domain)
+	}
+	slices.Sort(domains)
+	return strings.Join(domains, " ")
+}
+
+// Two instances in one directory keep the queries of each other. A clear stays a clear.
+func TestInstancesKeepEntriesOfEachOther(t *testing.T) {
+	first := newTestModel(t, "old.example.com")
+	second := newTUIModel("test-key")
+	store := func(m tuiModel, domain string) tuiModel {
+		m, _ = send(t, m, queryResultMsg{result: QueryResult{Domain: domain, Status: true}})
+		assertContains(t, "view", m.View(), "Domain: "+domain)
+		return m
+	}
+
+	first = store(first, "a.example.com")
+	second = store(second, "b.example.com")
+	first = store(first, "c.example.com")
+	if got, want := savedDomains(), "a.example.com b.example.com c.example.com old.example.com"; got != want {
+		t.Errorf("saved domains = %q, want %q", got, want)
+	}
+
+	send(t, second, keyEnter, keyCtrlD)
+	if got := savedDomains(); got != "" {
+		t.Errorf("saved domains after clear = %q, want none", got)
 	}
 }
 
