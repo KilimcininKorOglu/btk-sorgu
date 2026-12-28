@@ -615,7 +615,7 @@ func (m tuiModel) viewResult() string {
 	var s strings.Builder
 	help := helpStyle.Render("\n[Enter] Yeni Sorgu • [Q] Çıkış")
 	if m.err != nil {
-		s.WriteString(m.errorText("❌ Hata:"+m.err.Error()) + "\n")
+		s.WriteString(m.errorText("❌ Hata: "+m.err.Error()) + "\n")
 	} else if m.lastQueriedIdx >= 0 && m.lastQueriedIdx < len(m.results) {
 		s.WriteString(boxStyle.Render(resultDetail(m.results[m.lastQueriedIdx])) + "\n")
 		if m.saveErr != nil {
