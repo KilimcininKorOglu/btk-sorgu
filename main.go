@@ -1,5 +1,5 @@
-// BTK Site Sorgulama Aracı v3.0.0
-// ================================
+// BTK Site Sorgulama Aracı
+// ========================
 // Türkiye'de engelli siteleri BTK üzerinden sorgular.
 // Gemini API ile CAPTCHA otomatik çözümü yapar.
 //
@@ -34,8 +34,8 @@ import (
 	"time"
 )
 
-// Version bilgisi
-// Version is set via -ldflags at build time, defaults to "3.0.0"
+// Version is the program version. Release and Makefile builds override it with -ldflags,
+// so this value is only the fallback of a plain build.
 var Version = "3.0.2"
 
 // Config yapılandırma sabitleri
