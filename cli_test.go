@@ -235,6 +235,14 @@ func TestRetryOnlyAfterCaptchaFailure(t *testing.T) {
 	}
 }
 
+// The line about a new attempt names the reason and the number of that attempt.
+func TestRetryLineShowsReasonAndNumber(t *testing.T) {
+	run := runProgram(t, t.TempDir(), []string{testKey, envCaptchaFailures + "=2"}, "open.example.com")
+	assertContains(t, "stdout", run.stdout,
+		"CAPTCHA kodu hatalı, yeniden deneniyor (2/3)",
+		"CAPTCHA kodu hatalı, yeniden deneniyor (3/3)")
+}
+
 // An exhausted quota or a rejected key fails every later request too. The run stops
 // there and names each domain that it did not query.
 func TestListStopsWhenGeminiRefuses(t *testing.T) {

@@ -963,11 +963,11 @@ func queryWithRetry(domain, apiKey string) QueryResult {
 		return QueryResult{Domain: domain, Error: "Geçersiz domain"}
 	}
 	result := querySingleDomain(domain, apiKey)
-	for retry := 1; retry < config.MaxRetries; retry++ {
+	for attempt := 2; attempt <= config.MaxRetries; attempt++ {
 		if result.Status || !strings.Contains(result.Error, "CAPTCHA") {
 			break
 		}
-		log("🔄 Yeniden deneniyor (%d/%d)...", retry, config.MaxRetries)
+		log("🔄 %s, yeniden deneniyor (%d/%d)...", result.Error, attempt, config.MaxRetries)
 		time.Sleep(config.RetryDelay)
 		client = createHTTPClient()
 		result = querySingleDomain(domain, apiKey)
