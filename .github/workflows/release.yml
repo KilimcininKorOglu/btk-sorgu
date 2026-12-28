@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Runs wait for each other, because each one reads the tags to calculate its version.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
