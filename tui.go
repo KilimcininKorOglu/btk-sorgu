@@ -61,7 +61,10 @@ func cleanQuery(query *QueryResult) {
 // saveHistory replaces the saved queries with results. It first moves a file that cannot
 // be read aside, because its entries may still be repaired by hand.
 func saveHistory(results []QueryResult) error {
-	historyPath := filepath.Join(".", historyFileName)
+	historyPath, err := resolveLink(filepath.Join(".", historyFileName))
+	if err != nil {
+		return err
+	}
 	if _, err := readHistory(); err != nil {
 		copyPath := historyPath + time.Now().Format(".unreadable-20060102-150405~")
 		if err := os.Rename(historyPath, copyPath); err != nil {
@@ -76,6 +79,26 @@ func saveHistory(results []QueryResult) error {
 	}
 
 	return writeFileAtomic(historyPath, data)
+}
+
+// resolveLink returns the file that path names through symbolic links, because a rename
+// over a link would replace the link itself. The file does not have to exist.
+func resolveLink(path string) (string, error) {
+	target, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		return target, err
+	}
+	link, err := os.Readlink(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if filepath.IsAbs(link) {
+		return link, nil
+	}
+	return filepath.Join(filepath.Dir(path), link), nil
 }
 
 // writeFileAtomic replaces the file at path with data. An interrupted write leaves the

@@ -140,6 +140,27 @@ func TestLoadedHistoryHasNoControlCharacters(t *testing.T) {
 	}
 }
 
+// The history can be a link into a synchronized directory, also before its first save.
+func TestSaveHistoryKeepsSymbolicLink(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("sync", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join("sync", "h.json")
+	if err := os.Symlink(target, historyFileName); err != nil {
+		t.Fatal(err)
+	}
+	for _, domain := range []string{"first.example.com", "second.example.com"} {
+		if err := saveHistory([]QueryResult{{Domain: domain}}); err != nil {
+			t.Fatal(err)
+		}
+		if link, err := os.Readlink(historyFileName); err != nil || link != target {
+			t.Fatalf("link = %q, error = %v, want a link to %s", link, err, target)
+		}
+		assertOnlyDomain(t, "saved history", loadHistory(), domain)
+	}
+}
+
 // A finished save leaves no temporary file beside the history file.
 func TestSaveHistoryLeavesNoTemporaryFile(t *testing.T) {
 	t.Chdir(t.TempDir())
