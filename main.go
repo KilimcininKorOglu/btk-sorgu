@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -675,105 +674,119 @@ func querySingleDomain(domain string, apiKey string) QueryResult {
 	return result
 }
 
-func main() {
-	// .env dosyasını yükle
-	loadEnvFile()
+// cliOptions holds the command line. The --json flag is in jsonOutput.
+type cliOptions struct {
+	listFile    string
+	showVersion bool
+	showHelp    bool
+	tuiMode     bool
+	domains     []string
+}
 
-	// Ortam değişkenlerinden yapılandırmayı güncelle
+func main() {
+	loadEnvFile()
+	applyEnvironment()
+	os.Exit(run(parseFlags()))
+}
+
+// applyEnvironment copies the optional environment variables into config.
+func applyEnvironment() {
 	if model := os.Getenv("GEMINI_MODEL"); model != "" {
 		config.GeminiModel = model
 	}
 	if userAgent := os.Getenv("USER_AGENT"); userAgent != "" {
 		config.UserAgent = userAgent
 	}
+}
 
-	// Komut satırı argümanları
-	var (
-		listFile    string
-		showVersion bool
-		showHelpArg bool
-		tuiMode     bool
-	)
-
-	flag.StringVar(&listFile, "liste", "", "Dosyadan site listesi oku")
+func parseFlags() cliOptions {
+	var opts cliOptions
+	flag.StringVar(&opts.listFile, "liste", "", "Dosyadan site listesi oku")
 	flag.BoolVar(&jsonOutput, "json", false, "JSON formatında çıktı")
-	flag.BoolVar(&tuiMode, "tui", false, "TUI modunda çalıştır")
-	flag.BoolVar(&showVersion, "version", false, "Versiyon bilgisini göster")
-	flag.BoolVar(&showVersion, "v", false, "Versiyon bilgisini göster")
-	flag.BoolVar(&showHelpArg, "help", false, "Yardım mesajını göster")
-	flag.BoolVar(&showHelpArg, "h", false, "Yardım mesajını göster")
+	flag.BoolVar(&opts.tuiMode, "tui", false, "TUI modunda çalıştır")
+	flag.BoolVar(&opts.showVersion, "version", false, "Versiyon bilgisini göster")
+	flag.BoolVar(&opts.showVersion, "v", false, "Versiyon bilgisini göster")
+	flag.BoolVar(&opts.showHelp, "help", false, "Yardım mesajını göster")
+	flag.BoolVar(&opts.showHelp, "h", false, "Yardım mesajını göster")
 	flag.Parse()
+	opts.domains = flag.Args()
+	return opts
+}
 
-	// Versiyon
-	if showVersion {
+// wantsTUI reports whether the TUI starts. It is the default without any input.
+func (o cliOptions) wantsTUI() bool {
+	return o.tuiMode || (len(o.domains) == 0 && o.listFile == "" && !jsonOutput)
+}
+
+// run starts the requested mode and returns the exit code.
+func run(opts cliOptions) int {
+	if opts.showVersion {
 		fmt.Printf("BTK Site Sorgulama Aracı v%s\n", Version)
-		os.Exit(0)
+		return 0
 	}
-
-	// Yardım
-	if showHelpArg {
+	if opts.showHelp {
 		showHelp()
-		os.Exit(0)
+		return 0
 	}
 
-	// Argüman yoksa varsayılan olarak TUI modunda başla
-	if len(flag.Args()) == 0 && listFile == "" && !jsonOutput {
-		tuiMode = true
-	}
-
-	// API key kontrolü (TUI ve CLI için ortak)
+	// Both modes need the API key.
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
-		if jsonOutput {
-			outputJSONError("", "GEMINI_API_KEY ayarlanmamış")
-		} else {
-			fmt.Fprintln(os.Stderr, "❌ GEMINI_API_KEY ayarlanmamış!")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "   .env dosyası oluşturun:")
-			fmt.Fprintln(os.Stderr, "   GEMINI_API_KEY=your_api_key")
-			fmt.Fprintln(os.Stderr, "")
-			fmt.Fprintln(os.Stderr, "   API anahtarı almak için: https://aistudio.google.com/app/apikey")
-		}
-		os.Exit(1)
+		return fail("GEMINI_API_KEY ayarlanmamış", `GEMINI_API_KEY ayarlanmamış!
+
+   .env dosyası oluşturun:
+   GEMINI_API_KEY=your_api_key
+
+   API anahtarı almak için: https://aistudio.google.com/app/apikey`)
 	}
 
-	// TUI modu
-	if tuiMode {
+	if opts.wantsTUI() {
 		if err := runTUI(apiKey); err != nil {
 			fmt.Fprintf(os.Stderr, "❌ TUI hatası: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
-		os.Exit(0)
+		return 0
 	}
+	return runCLI(opts, apiKey)
+}
 
-	// Domain'leri topla
+// fail reports an error that stops the program and returns the exit code 1. JSON mode
+// prints jsonMessage, text mode prints textMessage.
+func fail(jsonMessage, textMessage string) int {
+	if jsonOutput {
+		outputJSONError("", jsonMessage)
+	} else {
+		fmt.Fprintf(os.Stderr, "❌ %s\n", textMessage)
+	}
+	return 1
+}
+
+// runCLI queries the domains of the list file and the command line.
+func runCLI(opts cliOptions, apiKey string) int {
 	var domains []string
-
-	if listFile != "" {
+	if opts.listFile != "" {
 		var err error
-		domains, err = readDomainsFromFile(listFile)
+		domains, err = readDomainsFromFile(opts.listFile)
 		if err != nil {
-			if jsonOutput {
-				outputJSONError("", fmt.Sprintf("Dosya okunamadı: %s", err.Error()))
-			} else {
-				fmt.Fprintf(os.Stderr, "❌ Dosya okunamadı: %s\n", err.Error())
-			}
-			os.Exit(1)
+			message := fmt.Sprintf("Dosya okunamadı: %s", err)
+			return fail(message, message)
 		}
 	}
-
-	domains = append(domains, flag.Args()...)
-
+	domains = append(domains, opts.domains...)
 	if len(domains) == 0 {
-		if jsonOutput {
-			outputJSONError("", "Sorgulanacak domain belirtilmedi")
-		} else {
-			fmt.Fprintln(os.Stderr, "❌ Sorgulanacak domain belirtilmedi!")
-		}
-		os.Exit(1)
+		return fail("Sorgulanacak domain belirtilmedi", "Sorgulanacak domain belirtilmedi!")
 	}
 
-	// Domain validasyonu
+	validDomains := filterValidDomains(domains)
+	if len(validDomains) == 0 {
+		return fail("Geçerli domain bulunamadı", "Geçerli domain bulunamadı!")
+	}
+	queryDomains(validDomains, apiKey)
+	return 0
+}
+
+// filterValidDomains drops the invalid domains and logs each of them.
+func filterValidDomains(domains []string) []string {
 	var validDomains []string
 	for _, d := range domains {
 		if isValidDomain(d) {
@@ -782,19 +795,11 @@ func main() {
 			log("⚠️ Geçersiz domain atlandı: %s", d)
 		}
 	}
+	return validDomains
+}
 
-	if len(validDomains) == 0 {
-		if jsonOutput {
-			outputJSONError("", "Geçerli domain bulunamadı")
-		} else {
-			fmt.Fprintln(os.Stderr, "❌ Geçerli domain bulunamadı!")
-		}
-		os.Exit(1)
-	}
-
-	// HTTP client oluştur
-	client = createHTTPClient()
-
+// queryDomains queries the domains one after the other and prints each result.
+func queryDomains(validDomains []string, apiKey string) {
 	log(`
 ╔════════════════════════════════════════════════════════════╗
 ║           BTK Site Sorgulama Aracı                         ║
@@ -803,85 +808,73 @@ func main() {
 	log("📋 Sorgulanacak %d site: %s", len(validDomains), strings.Join(validDomains, ", "))
 	log("🤖 Model: %s\n", config.GeminiModel)
 
-	// Sorguları yap
+	client = createHTTPClient()
 	var results []QueryResult
-	blocked := 0
-	accessible := 0
-
 	for i, domain := range validDomains {
-		var result QueryResult
-		var lastErr error
-
-		// Retry mekanizması
-		for retry := 0; retry < config.MaxRetries; retry++ {
-			if retry > 0 {
-				log("🔄 Yeniden deneniyor (%d/%d)...", retry, config.MaxRetries)
-				time.Sleep(config.RetryDelay)
-				// Yeni client oluştur (yeni session için)
-				client = createHTTPClient()
-			}
-
-			result = querySingleDomain(domain, apiKey)
-
-			if result.Status {
-				lastErr = nil
-				break
-			}
-
-			lastErr = errors.New(result.Error)
-
-			// CAPTCHA hatası değilse retry yapma
-			if !strings.Contains(result.Error, "CAPTCHA") {
-				break
-			}
-		}
-
-		if lastErr != nil {
-			result = QueryResult{
-				Domain: domain,
-				Status: false,
-				Error:  lastErr.Error(),
-			}
-		}
-
-		results = append(results, result)
-
-		if result.Status {
-			if result.EngelliMi {
-				blocked++
-			} else {
-				accessible++
-			}
-
-			if jsonOutput {
-				outputJSON(result)
-			} else {
-				printResult(domain, result, result.QueryDuration)
-			}
-		} else {
-			if jsonOutput {
-				outputJSONError(domain, result.Error)
-			} else {
-				fmt.Fprintf(os.Stderr, "❌ %s sorgulanırken hata: %s\n", domain, result.Error)
-			}
-		}
-
 		// Rate limiting
-		if i < len(validDomains)-1 {
+		if i > 0 {
 			time.Sleep(500 * time.Millisecond)
 		}
+		result := queryWithRetry(domain, apiKey)
+		reportResult(result)
+		results = append(results, result)
 	}
 
-	// Özet
-	if !jsonOutput && len(validDomains) > 1 {
-		fmt.Println("\n📊 ÖZET")
-		fmt.Println(strings.Repeat("═", 60))
-		fmt.Printf("   🚫 Engelli: %d\n", blocked)
-		fmt.Printf("   ✅ Erişilebilir: %d\n", accessible)
-		failed := len(validDomains) - blocked - accessible
-		if failed > 0 {
-			fmt.Printf("   ❓ Hatalı: %d\n", failed)
-		}
-		fmt.Println(strings.Repeat("═", 60))
+	if !jsonOutput && len(results) > 1 {
+		printSummary(results)
 	}
+}
+
+// queryWithRetry queries a domain again after a CAPTCHA failure, up to
+// config.MaxRetries attempts. Each new attempt uses a new client for a new session.
+func queryWithRetry(domain, apiKey string) QueryResult {
+	result := querySingleDomain(domain, apiKey)
+	for retry := 1; retry < config.MaxRetries; retry++ {
+		if result.Status || !strings.Contains(result.Error, "CAPTCHA") {
+			break
+		}
+		log("🔄 Yeniden deneniyor (%d/%d)...", retry, config.MaxRetries)
+		time.Sleep(config.RetryDelay)
+		client = createHTTPClient()
+		result = querySingleDomain(domain, apiKey)
+	}
+	return result
+}
+
+// reportResult prints the result of one domain in the selected format.
+func reportResult(result QueryResult) {
+	switch {
+	case result.Status && jsonOutput:
+		outputJSON(result)
+	case result.Status:
+		printResult(result.Domain, result, result.QueryDuration)
+	case jsonOutput:
+		outputJSONError(result.Domain, result.Error)
+	default:
+		fmt.Fprintf(os.Stderr, "❌ %s sorgulanırken hata: %s\n", result.Domain, result.Error)
+	}
+}
+
+// printSummary prints how many domains are blocked, accessible and failed.
+func printSummary(results []QueryResult) {
+	blocked, accessible, failed := 0, 0, 0
+	for _, result := range results {
+		switch {
+		case !result.Status:
+			failed++
+		case result.EngelliMi:
+			blocked++
+		default:
+			accessible++
+		}
+	}
+
+	fmt.Println("\n📊 ÖZET")
+	fmt.Println(strings.Repeat("═", 60))
+	fmt.Printf("   🚫 Engelli: %d\n", blocked)
+	fmt.Printf("   ✅ Erişilebilir: %d\n", accessible)
+	if failed > 0 {
+		fmt.Printf("   ❓ Hatalı: %d\n", failed)
+	}
+	fmt.Println(strings.Repeat("═", 60))
 }
