@@ -11,7 +11,7 @@
 //
 // Ortam Değişkenleri (.env dosyasından veya sistem ortamından):
 //   GEMINI_API_KEY    Google Gemini API anahtarı (ZORUNLU)
-//   GEMINI_MODEL      Gemini model adı (varsayılan: gemini-2.5-flash)
+//   GEMINI_MODEL      Gemini model adı (varsayılan: gemini-3.5-flash-lite)
 
 package main
 
@@ -58,7 +58,7 @@ type Config struct {
 var config = Config{
 	BaseURL:        "https://internet.btk.gov.tr/sitesorgu",
 	CaptchaPath:    "/secureimage/captcha.php",
-	GeminiModel:    "gemini-2.5-flash",
+	GeminiModel:    "gemini-3.5-flash-lite",
 	GeminiPrompt:   "Read the CAPTCHA text. Reply with ONLY the characters, nothing else.",
 	MaxRetries:     3,
 	RetryDelay:     1 * time.Second,
@@ -698,7 +698,7 @@ Seçenekler:
 
 Ortam Değişkenleri (.env dosyası veya sistem ortamı):
   GEMINI_API_KEY      Google Gemini API anahtarı (ZORUNLU)
-  GEMINI_MODEL        Gemini model adı (varsayılan: gemini-2.5-flash)
+  GEMINI_MODEL        Gemini model adı (varsayılan: gemini-3.5-flash-lite)
 
 API Anahtarı Alma:
   https://aistudio.google.com/app/apikey

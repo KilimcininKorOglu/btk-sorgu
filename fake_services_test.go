@@ -27,7 +27,7 @@ const (
 const (
 	fakeCaptcha  = "\x89PNG\r\n\x1a\ncaptcha"
 	fakeCode     = "abc12"
-	defaultModel = "gemini-2.5-flash"
+	defaultModel = "gemini-3.5-flash-lite"
 )
 
 // fakeServices answers the BTK and Gemini requests without a network. It rejects the
