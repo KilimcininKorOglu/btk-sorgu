@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -141,8 +142,12 @@ var envVariables = []string{"GEMINI_API_KEY", "GEMINI_MODEL", "USER_AGENT"}
 func loadEnvFile() {
 	envPath := filepath.Join(".", ".env")
 	file, err := os.Open(envPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
 	if err != nil {
-		return // .env dosyası yoksa sessizce devam et
+		fmt.Fprintf(os.Stderr, "Uyarı: .env dosyası açılamadı: %v\n", err)
+		return
 	}
 	defer file.Close()
 

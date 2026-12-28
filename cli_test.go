@@ -243,6 +243,16 @@ func TestModelComesFromEnvironment(t *testing.T) {
 	}
 }
 
+// The message about a missing key alone would hide that .env exists.
+func TestUnreadableEnvFileIsReported(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	run := runProgram(t, dir, nil, "open.example.com")
+	assertContains(t, "stderr", run.stderr, ".env dosyası açılamadı", "permission denied")
+}
+
 func TestKeyComesFromEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o600); err != nil {
