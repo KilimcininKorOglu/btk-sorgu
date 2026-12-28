@@ -913,7 +913,8 @@ func filterValidDomains(domains []string) []string {
 		if isValidDomain(d) {
 			validDomains = append(validDomains, d)
 		} else {
-			log("⚠️ Geçersiz domain atlandı: %s", d)
+			// %q escapes control characters, which could send commands to the terminal.
+			log("⚠️ Geçersiz domain atlandı: %q", d)
 		}
 	}
 	return validDomains

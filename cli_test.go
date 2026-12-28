@@ -143,7 +143,7 @@ func TestTextOutputShowsDecisionAndSummary(t *testing.T) {
 		t.Errorf("exit code = %d, want 0", run.code)
 	}
 	assertContains(t, "stdout", run.stdout,
-		"Geçersiz domain atlandı: bad_domain",
+		`Geçersiz domain atlandı: "bad_domain"`,
 		"ENGELLİ", "09/10/2024", "2024/12907", "Ankara 1. Sulh Ceza Hakimliği",
 		"ERİŞİLEBİLİR",
 		"Engelli: 1", "Erişilebilir: 1", "Hatalı: 1")
@@ -286,6 +286,21 @@ func TestExitCodeShowsCompleteFailure(t *testing.T) {
 	args := []string{"--json", "broken.example.com", "open.example.com"}
 	if run := runProgram(t, t.TempDir(), []string{testKey}, args...); run.code != 0 {
 		t.Errorf("%v: exit code = %d, want 0", args, run.code)
+	}
+}
+
+// A downloaded list must not send commands to the terminal, such as OSC 52, which writes
+// to the clipboard.
+func TestSkippedDomainSendsNoControlSequence(t *testing.T) {
+	dir := t.TempDir()
+	list := "bad\x1b]52;c;QQ==\x07\nopen.example.com\n"
+	if err := os.WriteFile(filepath.Join(dir, "sites.txt"), []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := runProgram(t, dir, []string{testKey}, "--liste", "sites.txt")
+	assertContains(t, "stdout", run.stdout, `Geçersiz domain atlandı: "bad\x1b]52;c;QQ==\a"`)
+	if strings.ContainsAny(run.stdout+run.stderr, "\x1b\x07") {
+		t.Errorf("output = %q, want no control characters", run.stdout+run.stderr)
 	}
 }
 
