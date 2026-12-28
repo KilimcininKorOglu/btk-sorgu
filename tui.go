@@ -650,19 +650,19 @@ func (m tuiModel) viewAllResults(usedLines int) string {
 // resultDetail returns the text of the result box.
 func resultDetail(lastResult QueryResult) string {
 	var detail strings.Builder
-	detail.WriteString(fmt.Sprintf("📌 Domain: %s\n", lastResult.Domain))
-	detail.WriteString(fmt.Sprintf("⏱️  Süre: %s\n\n", lastResult.QueryDurationFormatted))
+	fmt.Fprintf(&detail, "📌 Domain: %s\n", lastResult.Domain)
+	fmt.Fprintf(&detail, "⏱️  Süre: %s\n\n", lastResult.QueryDurationFormatted)
 
 	if lastResult.EngelliMi {
 		detail.WriteString(blockedStyle.Render("🚫 DURUM: ENGELLİ") + "\n\n")
 		if lastResult.KararTarihi != "" {
-			detail.WriteString(fmt.Sprintf("📅 Karar Tarihi: %s\n", lastResult.KararTarihi))
+			fmt.Fprintf(&detail, "📅 Karar Tarihi: %s\n", lastResult.KararTarihi)
 		}
 		if lastResult.DosyaNumarasi != "" {
-			detail.WriteString(fmt.Sprintf("📋 Dosya No: %s\n", lastResult.DosyaNumarasi))
+			fmt.Fprintf(&detail, "📋 Dosya No: %s\n", lastResult.DosyaNumarasi)
 		}
 		if lastResult.Mahkeme != "" {
-			detail.WriteString(fmt.Sprintf("⚖️  Mahkeme: %s\n", lastResult.Mahkeme))
+			fmt.Fprintf(&detail, "⚖️  Mahkeme: %s\n", lastResult.Mahkeme)
 		}
 	} else {
 		detail.WriteString(accessibleStyle.Render("✅ DURUM: ERİŞİLEBİLİR") + "\n\n")

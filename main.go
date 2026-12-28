@@ -189,7 +189,7 @@ func unquote(value string) string {
 
 // log prints a progress line to the standard output. It prints nothing in JSON mode
 // and in the TUI.
-func log(format string, args ...interface{}) {
+func log(format string, args ...any) {
 	if !jsonOutput && !quietLog {
 		fmt.Printf(format+"\n", args...)
 	}

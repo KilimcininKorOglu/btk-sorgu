@@ -109,7 +109,7 @@ func TestInstancesKeepEntriesOfEachOther(t *testing.T) {
 
 	first = store(first, "a.example.com")
 	second = store(second, "b.example.com")
-	first = store(first, "c.example.com")
+	store(first, "c.example.com")
 	if got, want := savedDomains(), "a.example.com b.example.com c.example.com old.example.com"; got != want {
 		t.Errorf("saved domains = %q, want %q", got, want)
 	}
