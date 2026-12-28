@@ -321,7 +321,7 @@ func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 		return "", err
 	}
 	if resp.StatusCode != 200 {
-		return "", geminiStatusError(resp.StatusCode)
+		return "", geminiStatusError(resp.StatusCode, body)
 	}
 
 	text, err := geminiText(body)
@@ -376,12 +376,15 @@ func newGeminiRequest(imageData []byte, apiKey string) (*http.Request, error) {
 }
 
 // geminiStatusError describes a Gemini answer whose HTTP status is not 200.
-func geminiStatusError(statusCode int) error {
-	switch statusCode {
-	case 429:
+// Gemini rejects an invalid key with status 400 and a reason in the body.
+func geminiStatusError(statusCode int, body []byte) error {
+	switch {
+	case statusCode == 429:
 		return fmt.Errorf("Gemini API kota aşıldı")
-	case 401, 403:
+	case statusCode == 401 || statusCode == 403:
 		return fmt.Errorf("Gemini API yetkilendirme hatası")
+	case bytes.Contains(body, []byte("API_KEY_INVALID")):
+		return fmt.Errorf("Gemini API anahtarı geçersiz, GEMINI_API_KEY değerini kontrol edin")
 	default:
 		return fmt.Errorf("Gemini API hatası: HTTP %d", statusCode)
 	}

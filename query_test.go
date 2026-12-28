@@ -108,6 +108,8 @@ func TestSolveCaptchaChecksGeminiAnswer(t *testing.T) {
 		{"quota", 429, "", "", "kota aşıldı"},
 		{"wrong key", 401, "", "", "yetkilendirme hatası"},
 		{"forbidden key", 403, "", "", "yetkilendirme hatası"},
+		{"invalid key", 400, `{"error":{"code":400,"details":[{"reason":"API_KEY_INVALID"}]}}`, "", "Gemini API anahtarı geçersiz"},
+		{"other bad request", 400, `{"error":{"code":400}}`, "", "HTTP 400"},
 		{"server error", 500, "", "", "HTTP 500"},
 	}
 	for _, c := range cases {
