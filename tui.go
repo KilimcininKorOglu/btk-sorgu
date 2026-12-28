@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -374,7 +375,7 @@ func (m tuiModel) startQuery(domain string) tea.Cmd {
 
 		result := querySingleDomain(domain, m.apiKey)
 		if !result.Status {
-			return queryErrorMsg{err: fmt.Errorf(result.Error)}
+			return queryErrorMsg{err: errors.New(result.Error)}
 		}
 		return queryResultMsg{result: result}
 	}
