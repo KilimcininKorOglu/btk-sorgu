@@ -284,6 +284,10 @@ func getCaptcha() ([]byte, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		// Without the word CAPTCHA there is no new attempt, because BTK asks for fewer requests.
+		return nil, fmt.Errorf("BTK istek sınırı aşıldı: HTTP 429")
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("CAPTCHA indirilemedi: HTTP %d", resp.StatusCode)
 	}
