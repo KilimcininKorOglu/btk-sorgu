@@ -40,7 +40,7 @@ import (
 
 // Version is the program version. Release and Makefile builds override it with -ldflags,
 // so this value is only the fallback of a plain build.
-var Version = "3.0.2"
+var Version = "3.1.0"
 
 // Config yapılandırma sabitleri
 type Config struct {

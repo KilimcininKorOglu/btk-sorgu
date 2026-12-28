@@ -1,4 +1,4 @@
-# BTK Site Sorgulama Aracı v3.0.9
+# BTK Site Sorgulama Aracı v3.1.0
 
 Bir web sitesinin Türkiye'de erişime engellenip engellenmediğini sorgulayan Go aracı. Bilgiyi Siber Güvenlik Başkanlığı'nın [Site Bilgileri ve Karar Sorgu Sayfası](https://internet.siberguvenlik.gov.tr/sitesorgu/)'ndan alır ve sayfadaki CAPTCHA'yı Google Gemini ile çözer.
 

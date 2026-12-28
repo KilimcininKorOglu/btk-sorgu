@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.1.0] - 2026-12-28
+
+### Changed
+- Publish the project under the MIT license
+- Rewrite the README, with installation steps for the ready binaries
+- Use the Makefile on every system and remove `build.bat`. On Windows, a build needs GNU Make and Git Bash
+
+### Fixed
+- Query the new official page at `internet.siberguvenlik.gov.tr`. The old BTK address no longer exists, so version 3.0.9 and older versions cannot query any site
+- Retry a query in the TUI after a CAPTCHA failure, up to 3 attempts as in the CLI
+
 ## [3.0.9] - 2026-12-28
 
 ### Fixed
