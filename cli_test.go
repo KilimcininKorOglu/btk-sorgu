@@ -234,6 +234,15 @@ func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {
 	}
 }
 
+// The fake Gemini accepts only the model that GEMINI_MODEL names.
+func TestModelComesFromEnvironment(t *testing.T) {
+	run := runProgram(t, t.TempDir(), []string{testKey, "GEMINI_MODEL=model-a"}, "--json", "open.example.com")
+	results := decodeResults(t, run.stdout)
+	if got, want := outcomes(results), "open.example.com ok"; got != want {
+		t.Errorf("results = %+v, want %q", results, want)
+	}
+}
+
 func TestKeyComesFromEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(testKey+"\n"), 0o600); err != nil {
