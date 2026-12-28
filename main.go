@@ -152,11 +152,7 @@ func loadEnvFile() {
 		key := strings.TrimSpace(parts[0])
 		value := strings.TrimSpace(parts[1])
 
-		// Tırnak işaretlerini kaldır
-		if (strings.HasPrefix(value, "\"") && strings.HasSuffix(value, "\"")) ||
-			(strings.HasPrefix(value, "'") && strings.HasSuffix(value, "'")) {
-			value = value[1 : len(value)-1]
-		}
+		value = unquote(value)
 
 		// Sadece tanımlı değilse ayarla
 		if os.Getenv(key) == "" {
@@ -167,6 +163,16 @@ func loadEnvFile() {
 	if err := scanner.Err(); err != nil {
 		fmt.Fprintf(os.Stderr, "Uyarı: .env dosyası tam okunamadı: %v\n", err)
 	}
+}
+
+// unquote removes one pair of matching quotes around value. A lone quote stays.
+func unquote(value string) string {
+	for _, quote := range []string{`"`, `'`} {
+		if len(value) >= 2 && strings.HasPrefix(value, quote) && strings.HasSuffix(value, quote) {
+			return value[1 : len(value)-1]
+		}
+	}
+	return value
 }
 
 // log prints a progress line to the standard output. It prints nothing in JSON mode
