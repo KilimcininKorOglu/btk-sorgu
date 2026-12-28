@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.0.8] - 2026-12-28
+
+### Changed
+- Use `gemini-3.5-flash-lite` as the default model
+- Build with Go 1.26.12, which has the current security fixes of the standard library
+
+### Fixed
+- Fit long errors and the result screen to the size of the terminal
+- Show a progress text that is correct for every step of a query
+- Keep the table cursor on a row after the history changes
+- Keep the history entries that another instance saved in the same directory
+- Remove control characters from a loaded history
+- Save the history to the target of a symbolic link and keep its file mode
+
 ## [3.0.7] - 2026-12-28
 
 ### Changed
