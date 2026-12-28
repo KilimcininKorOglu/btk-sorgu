@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Version is the program version. Release and Makefile builds override it with -ldflags,
@@ -728,18 +729,29 @@ type cliOptions struct {
 
 func main() {
 	loadEnvFile()
-	applyEnvironment()
 	os.Exit(run(parseFlags()))
 }
 
-// applyEnvironment copies the optional environment variables into config.
-func applyEnvironment() {
+// applyEnvironment removes the space around the variables of the program and copies the
+// optional ones into config. A control character in a value is an error, because an HTTP
+// header cannot carry it.
+func applyEnvironment() error {
+	for _, name := range envVariables {
+		value := strings.TrimSpace(os.Getenv(name))
+		if strings.ContainsFunc(value, unicode.IsControl) {
+			return fmt.Errorf("%s geçersiz karakter içeriyor", name)
+		}
+		if err := os.Setenv(name, value); err != nil {
+			return err
+		}
+	}
 	if model := os.Getenv("GEMINI_MODEL"); model != "" {
 		config.GeminiModel = model
 	}
 	if userAgent := os.Getenv("USER_AGENT"); userAgent != "" {
 		config.UserAgent = userAgent
 	}
+	return nil
 }
 
 func parseFlags() cliOptions {
@@ -770,6 +782,10 @@ func run(opts cliOptions) int {
 	if opts.showHelp {
 		showHelp()
 		return 0
+	}
+
+	if err := applyEnvironment(); err != nil {
+		return fail(err.Error(), err.Error())
 	}
 
 	// Both modes need the API key.

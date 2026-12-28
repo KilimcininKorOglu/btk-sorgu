@@ -89,6 +89,10 @@ func TestWrongUseFails(t *testing.T) {
 		message string
 	}{
 		{"no key", nil, []string{"open.example.com"}, "GEMINI_API_KEY ayarlanmamış"},
+		{"control character in key", []string{"GEMINI_API_KEY=te\x01st"}, []string{"open.example.com"},
+			"GEMINI_API_KEY geçersiz karakter içeriyor"},
+		{"control character in user agent", []string{testKey, "USER_AGENT=a\x1bb"}, []string{"open.example.com"},
+			"USER_AGENT geçersiz karakter içeriyor"},
 		{"missing list file", []string{testKey}, []string{"--liste", "missing.txt"}, "Dosya okunamadı"},
 		{"only invalid domains", []string{testKey}, []string{"not_a_domain"}, "Geçerli domain bulunamadı"},
 	}
@@ -237,6 +241,16 @@ func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {
 // The fake Gemini accepts only the model that GEMINI_MODEL names.
 func TestModelComesFromEnvironment(t *testing.T) {
 	run := runProgram(t, t.TempDir(), []string{testKey, "GEMINI_MODEL=model-a"}, "--json", "open.example.com")
+	results := decodeResults(t, run.stdout)
+	if got, want := outcomes(results), "open.example.com ok"; got != want {
+		t.Errorf("results = %+v, want %q", results, want)
+	}
+}
+
+// A shell keeps the carriage return of a file with Windows line ends in a variable.
+func TestSpaceAroundEnvironmentValuesIsIgnored(t *testing.T) {
+	env := []string{testKey + "\r", "GEMINI_MODEL= model-a\r", "USER_AGENT=agent\r"}
+	run := runProgram(t, t.TempDir(), env, "--json", "open.example.com")
 	results := decodeResults(t, run.stdout)
 	if got, want := outcomes(results), "open.example.com ok"; got != want {
 		t.Errorf("results = %+v, want %q", results, want)
