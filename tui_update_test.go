@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 var (
 	keyQ     = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}
 	keyTab   = tea.KeyMsg{Type: tea.KeyTab}
+	keyDown  = tea.KeyMsg{Type: tea.KeyDown}
 	keyEnter = tea.KeyMsg{Type: tea.KeyEnter}
 	keyEsc   = tea.KeyMsg{Type: tea.KeyEsc}
 	keyCtrlC = tea.KeyMsg{Type: tea.KeyCtrlC}
@@ -217,6 +219,39 @@ func TestNewQueryClearsOldError(t *testing.T) {
 func TestEscLeavesHistory(t *testing.T) {
 	m, _ := send(t, newTestModel(t, "old.example.com"), keyTab, keyEsc)
 	assertState(t, m, stateInput)
+}
+
+// assertFirstRowWorks checks that the history shows domain and that Enter queries it.
+func assertFirstRowWorks(t *testing.T, m tuiModel, domain string) {
+	t.Helper()
+	m, _ = send(t, m, keyEsc, keyTab)
+	assertContains(t, "view", m.View(), domain)
+	m, _ = send(t, m, keyEnter)
+	assertState(t, m, stateQuerying)
+	if m.queryDomain != domain {
+		t.Errorf("queried domain = %q, want %q", m.queryDomain, domain)
+	}
+}
+
+// The table keeps its cursor when its rows disappear. New rows must still be usable.
+func TestHistoryWorksAfterClear(t *testing.T) {
+	domains := []string{}
+	for i := range 12 {
+		domains = append(domains, fmt.Sprintf("old%d.example.com", i))
+	}
+	m, _ := send(t, newTestModel(t, domains...), keyTab)
+	for range domains {
+		m, _ = send(t, m, keyDown)
+	}
+	m, _ = send(t, m, keyCtrlD, queryResultMsg{result: QueryResult{Domain: "new.example.com", Status: true}})
+	assertFirstRowWorks(t, m, "new.example.com")
+}
+
+// An arrow key on the error screen reaches the empty table.
+func TestHistoryWorksAfterArrowKeyInEmptyTable(t *testing.T) {
+	m, _ := send(t, newTestModel(t), queryErrorMsg{err: errors.New("test failure")}, keyDown, keyEnter,
+		queryResultMsg{result: QueryResult{Domain: "new.example.com", Status: true}})
+	assertFirstRowWorks(t, m, "new.example.com")
 }
 
 func TestInputAcceptsTextAfterClearingHistory(t *testing.T) {

@@ -439,6 +439,8 @@ func (m *tuiModel) updateTable() {
 		})
 	}
 	m.table.SetRows(rows)
+	// SetRows keeps a cursor outside the new rows. SetCursor moves it to the nearest row.
+	m.table.SetCursor(m.table.Cursor())
 }
 
 func (m tuiModel) startQuery(domain string) tea.Cmd {
