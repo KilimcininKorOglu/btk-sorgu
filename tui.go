@@ -376,9 +376,6 @@ func (m *tuiModel) updateTable() {
 		if mahkeme == "" {
 			mahkeme = "-"
 		}
-		if len(mahkeme) > 28 {
-			mahkeme = mahkeme[:28] + "..."
-		}
 
 		rows = append(rows, table.Row{
 			r.Domain,
