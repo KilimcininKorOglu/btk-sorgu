@@ -247,6 +247,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.state = stateInput
 				m.inputFocused = true
+				m.textInput.Focus()
 			}
 		case "tab":
 			// Input ve tablo arasında geçiş

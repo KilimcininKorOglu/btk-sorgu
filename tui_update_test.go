@@ -193,6 +193,13 @@ func TestEscLeavesHistory(t *testing.T) {
 	assertState(t, m, stateInput)
 }
 
+func TestInputAcceptsTextAfterClearingHistory(t *testing.T) {
+	m, _ := send(t, newTestModel(t, "old.example.com"), keyTab, keyCtrlD, keyQ)
+	if m.textInput.Value() != "q" {
+		t.Errorf("input = %q, want q", m.textInput.Value())
+	}
+}
+
 func TestCtrlDClearsHistory(t *testing.T) {
 	m, _ := send(t, newTestModel(t, "old.example.com"), keyTab, keyCtrlD)
 	assertState(t, m, stateInput)
