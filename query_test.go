@@ -55,9 +55,6 @@ func TestParseHTMLReadsDecisions(t *testing.T) {
 		{"blocked without details", unknownText, QueryResult{
 			Status: true, EngelliMi: true, TurkceAciklama: unknownText,
 		}},
-		{"accessible", accessibleText, QueryResult{
-			Status: true, TurkceAciklama: "Bu site hakkında herhangi bir engel kararı bulunmamaktadır.",
-		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -95,30 +92,29 @@ func TestParseHTMLRejectsUnknownPage(t *testing.T) {
 }
 
 // A text that is neither a block nor a known no-block message is a failure that shows the
-// text of BTK, because "accessible" could be a false answer.
+// text of the page, because "accessible" could be a false answer.
 func TestParseHTMLRejectsUnknownText(t *testing.T) {
+	const failure = "Sorgu şu anda yapılamıyor, lütfen daha sonra tekrar deneyiniz."
+	const english = "x.example.com has been blocked by the decision"
 	cases := map[string]string{
-		"yazi2_2": "Sorgu şu anda yapılamıyor, lütfen daha sonra tekrar deneyiniz.",
-		"yazi3_1": "x.example.com has been blocked by the decision",
+		btkPage(failure): failure,
+		`<span class="yazi3_1">` + english + `</span>`: english,
+		noDecisionPage(failure):                        failure,
 	}
-	for class, text := range cases {
-		got := parseHTML(`<span class="` + class + `">` + text + `</span>`)
+	for page, text := range cases {
+		got := parseHTML(page)
 		if got.Status {
-			t.Errorf("%s: result = %+v, want a failure", class, got)
+			t.Errorf("%s: result = %+v, want a failure", page, got)
 		}
 		assertContains(t, "error", got.Error, text)
 	}
 }
 
-func TestParseHTMLKnowsNoBlockMessages(t *testing.T) {
-	for _, text := range []string{
-		"x.example.com hakkında herhangi bir idari karar bulunmamaktadır.",
-		"x.example.com hakkında Herhangi bir yargı kararı bulunmamaktadır.",
-		"x.example.com için engelleme kararı bulunmamaktadır.",
-	} {
-		if got := parseHTML(btkPage(text)); !got.Status || got.EngelliMi {
-			t.Errorf("%q: result = %+v, want accessible", text, got)
-		}
+// The message is the one of the query page for a site without a decision.
+func TestParseHTMLReadsNoDecision(t *testing.T) {
+	want := QueryResult{Status: true, TurkceAciklama: "Bu site hakkında herhangi bir engel kararı bulunmamaktadır."}
+	if got := parseHTML(noDecisionPage(accessibleText)); got != want {
+		t.Errorf("result = %+v, want %+v", got, want)
 	}
 }
 

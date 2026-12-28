@@ -1,13 +1,13 @@
 # BTK Site Sorgulama Aracı v3.0.9
 
-Türkiye'de erişime engellenen web sitelerini [BTK Site Bilgileri Sorgu Sayfası](https://internet.btk.gov.tr/sitesorgu) üzerinden otomatik olarak sorgulayan Go aracı.
+Türkiye'de erişime engellenen web sitelerini Siber Güvenlik Başkanlığı'nın [Site Bilgileri ve Karar Sorgu Sayfası](https://internet.siberguvenlik.gov.tr/sitesorgu/) üzerinden otomatik olarak sorgulayan Go aracı. Bu sayfa daha önce BTK'nın sitesindeydi.
 
 **Özellikler:**
 
 - Google Gemini AI ile otomatik CAPTCHA çözümü
 - Varsayılan TUI (Terminal UI) modu - exe çift tıklamayla açılır
 - CLI modu ile tek veya çoklu site sorgulama
-- Mahkeme ve BTK idari kararlarını destekler
+- Mahkeme kararlarını ve idari kararları destekler
 - Dosyadan liste okuma
 - JSON formatında temiz çıktı desteği
 - Her sorgu için süre ölçümü
@@ -257,7 +257,7 @@ Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 ### "session başlatılamadı"
 
 - İnternet bağlantınızı kontrol edin
-- BTK sunucusu geçici olarak erişilemez olabilir
+- Sorgu sayfası geçici olarak erişilemez olabilir
 
 ### "context deadline exceeded"
 
@@ -270,7 +270,7 @@ Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 
 ### Nasıl Çalışır?
 
-1. **Session Başlatma:** BTK ana sayfasına GET isteği, session cookie'leri alınır
+1. **Session Başlatma:** Sorgu sayfasına GET isteği, session cookie'leri alınır
 2. **CAPTCHA İndirme:** Session cookie'leri ile CAPTCHA resmi indirilir
 3. **CAPTCHA Çözme:** Resim base64'e çevrilip Gemini API'ye gönderilir
 4. **Sorgu Gönderme:** POST isteği ile site sorgulanır
@@ -312,4 +312,4 @@ btk-sorgu/
 
 ## Yasal Uyarı
 
-Bu araç yalnızca **eğitim ve bilgilendirme** amaçlıdır. BTK'nın kullanım koşullarına uygun şekilde kullanın. Aşırı sorgulama yapmaktan kaçının.
+Bu araç yalnızca **eğitim ve bilgilendirme** amaçlıdır. Sorgu sayfasının kullanım koşullarına uygun şekilde kullanın. Aşırı sorgulama yapmaktan kaçının.

@@ -1,6 +1,7 @@
 // BTK Site Sorgulama Aracı
 // ========================
-// Türkiye'de engelli siteleri BTK üzerinden sorgular.
+// Asks the query page of the Turkish Cyber Security Directorate (Siber Güvenlik Başkanlığı)
+// for blocked sites. The page belonged to BTK before.
 // Gemini API ile CAPTCHA otomatik çözümü yapar.
 //
 // Kullanım:
@@ -55,8 +56,8 @@ type Config struct {
 
 // Varsayılan yapılandırma
 var config = Config{
-	BaseURL:        "https://internet.btk.gov.tr/sitesorgu",
-	CaptchaPath:    "/secureimage/captcha.php",
+	BaseURL:        "https://internet.siberguvenlik.gov.tr/sitesorgu",
+	CaptchaPath:    "/captcha",
 	GeminiModel:    "gemini-3.5-flash-lite",
 	GeminiPrompt:   "Read the CAPTCHA text. Reply with ONLY the characters, nothing else.",
 	MaxRetries:     3,
@@ -264,8 +265,8 @@ func getSessionCookies() error {
 
 // getCaptcha CAPTCHA resmini indirir
 func getCaptcha() ([]byte, error) {
-	timestamp := fmt.Sprintf("0.%08d %d", time.Now().UnixNano()%100000000, time.Now().Unix())
-	captchaURL := fmt.Sprintf("%s%s?_CAPTCHA=&t=%s", config.BaseURL, config.CaptchaPath, url.QueryEscape(timestamp))
+	// The page itself adds a random number between 0 and 1 against caches.
+	captchaURL := fmt.Sprintf("%s%s?t=0.%09d", config.BaseURL, config.CaptchaPath, time.Now().Nanosecond())
 
 	log("📥 CAPTCHA indiriliyor...")
 
@@ -285,8 +286,8 @@ func getCaptcha() ([]byte, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusTooManyRequests {
-		// Without the word CAPTCHA there is no new attempt, because BTK asks for fewer requests.
-		return nil, fmt.Errorf("BTK istek sınırı aşıldı: HTTP 429")
+		// Without the word CAPTCHA there is no new attempt, because the server asks for fewer requests.
+		return nil, fmt.Errorf("sorgu sayfasının istek sınırı aşıldı: HTTP 429")
 	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("CAPTCHA indirilemedi: HTTP %d", resp.StatusCode)
@@ -300,9 +301,9 @@ func getCaptcha() ([]byte, error) {
 	if len(imageData) == 0 {
 		return nil, fmt.Errorf("CAPTCHA resmi boş döndü")
 	}
-	// Only a text is rejected, because BTK can use an image format that Go does not know.
+	// Only a text is rejected, because the page can use an image format that Go does not know.
 	if contentType := http.DetectContentType(imageData); strings.HasPrefix(contentType, "text/") {
-		return nil, fmt.Errorf("CAPTCHA indirilemedi: BTK resim yerine %s gönderdi", contentType)
+		return nil, fmt.Errorf("CAPTCHA indirilemedi: resim yerine %s geldi", contentType)
 	}
 
 	log("✅ CAPTCHA indirildi (%d bytes)", len(imageData))
@@ -432,7 +433,7 @@ func geminiText(body []byte) (string, error) {
 	return candidate.Content.Parts[0].Text, nil
 }
 
-// cleanCaptchaCode keeps the letters and digits of text. A BTK code has 5 or 6 of them.
+// cleanCaptchaCode keeps the letters and digits of text. A code has 5 or 6 of them.
 func cleanCaptchaCode(text string) (string, error) {
 	captchaRegex := regexp.MustCompile(`[^A-Za-z0-9]`)
 	captchaCode := captchaRegex.ReplaceAllString(text, "")
@@ -443,7 +444,7 @@ func cleanCaptchaCode(text string) (string, error) {
 	return captchaCode, nil
 }
 
-// sorgulaSite BTK sorgusu yapar
+// sorgulaSite sends the query form and returns the HTML of the answer.
 func sorgulaSite(domain, captchaCode string) (string, error) {
 	log("\n🔍 Sorgulanıyor: %s", domain)
 
@@ -454,7 +455,6 @@ func sorgulaSite(domain, captchaCode string) (string, error) {
 		"tr":            {""},
 		"eg":            {""},
 		"ayrintili":     {"0"},
-		"submit":        {"Sorgula"},
 		"security_code": {captchaCode},
 	}
 
@@ -465,7 +465,7 @@ func sorgulaSite(domain, captchaCode string) (string, error) {
 
 	req.Header.Set("User-Agent", config.UserAgent)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", "https://internet.btk.gov.tr")
+	req.Header.Set("Origin", req.URL.Scheme+"://"+req.URL.Host)
 	req.Header.Set("Referer", config.BaseURL+"/")
 
 	resp, err := client.Do(req)
@@ -500,22 +500,17 @@ func parseHTML(html string) QueryResult {
 		EngelliMi: false,
 	}
 
-	// Türkçe açıklama
-	turkceRegex := regexp.MustCompile(`(?i)<span class="yazi2_2">([\s\S]*?)</span>`)
-	if match := turkceRegex.FindStringSubmatch(html); len(match) > 1 {
-		result.TurkceAciklama = cleanHTML(match[1])
+	// A decision is in two spans. The message for a site without a decision is in a div.
+	result.TurkceAciklama = elementText(html, `<span class="yazi2_2">([\s\S]*?)</span>`)
+	result.IngilizceAciklama = elementText(html, `<span class="yazi3_1">([\s\S]*?)</span>`)
+	if result.TurkceAciklama == "" {
+		result.TurkceAciklama = elementText(html, `<div class="yazi2"[^>]*>([\s\S]*?)</div>`)
 	}
 
-	// İngilizce açıklama
-	ingilizceRegex := regexp.MustCompile(`(?i)<span class="yazi3_1">([\s\S]*?)</span>`)
-	if match := ingilizceRegex.FindStringSubmatch(html); len(match) > 1 {
-		result.IngilizceAciklama = cleanHTML(match[1])
-	}
-
-	// Beklenen BTK yanıt formatı bulunamadıysa hata döndür
+	// Beklenen yanıt formatı bulunamadıysa hata döndür
 	if result.TurkceAciklama == "" && result.IngilizceAciklama == "" {
 		result.Status = false
-		result.Error = "BTK yanıtı tanınamadı, beklenmeyen sayfa formatı"
+		result.Error = "sorgu sayfasının yanıtı tanınamadı, beklenmeyen sayfa formatı"
 		return result
 	}
 
@@ -527,15 +522,14 @@ func parseHTML(html string) QueryResult {
 	}
 
 	// Only a known message means that no decision exists.
-	noBlockRegex := regexp.MustCompile(`(?i)herhangi bir (?:idari|yargı) kararı? bulunmamaktadır|engel.{0,20} bulunmamaktadır`)
-	if noBlockRegex.MatchString(result.TurkceAciklama) {
+	if result.TurkceAciklama == "Uygulanan bir karar bulunamadı." {
 		result.TurkceAciklama = "Bu site hakkında herhangi bir engel kararı bulunmamaktadır."
 		return result
 	}
 
 	// Any other text is a failure, because "accessible" could be a false answer.
 	result.Status = false
-	result.Error = "BTK yanıtı anlaşılamadı: " + strings.TrimSpace(result.TurkceAciklama+" "+result.IngilizceAciklama)
+	result.Error = "sorgu sayfasının yanıtı anlaşılamadı: " + strings.TrimSpace(result.TurkceAciklama+" "+result.IngilizceAciklama)
 	return result
 }
 
@@ -553,7 +547,7 @@ func addDecision(result *QueryResult) {
 		return
 	}
 
-	// BTK administrative decision, such as "490.05.01.2025.-772086 sayılı BTK"
+	// Administrative decision, such as "490.05.01.2025.-772086 sayılı BTK"
 	btkRegex := regexp.MustCompile(`(\d{2}/\d{2}/\d{4}) tarihli ve ([\d.\-]+) sayılı (.+?) kararıyla`)
 	if match := btkRegex.FindStringSubmatch(result.TurkceAciklama); len(match) > 3 {
 		result.KararTarihi = match[1]
@@ -562,6 +556,16 @@ func addDecision(result *QueryResult) {
 		result.DosyaTuru = "İdari Karar"
 		result.Mahkeme = match[3]
 	}
+}
+
+// elementText returns the text of the first element in page that matches pattern. The
+// first group of pattern holds the content of the element.
+func elementText(page, pattern string) string {
+	match := regexp.MustCompile(`(?i)` + pattern).FindStringSubmatch(page)
+	if match == nil {
+		return ""
+	}
+	return cleanHTML(match[1])
 }
 
 // cleanHTML returns the text that a browser shows for source, on one line.

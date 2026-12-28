@@ -18,7 +18,7 @@ type captchaServer struct {
 
 func (s *captchaServer) RoundTrip(req *http.Request) (*http.Response, error) {
 	switch {
-	case strings.HasSuffix(req.URL.Path, "/captcha.php"):
+	case strings.HasSuffix(req.URL.Path, "/captcha"):
 		s.downloads++
 		return s.answer(), nil
 	case req.Method == http.MethodPost:
@@ -38,7 +38,7 @@ func useTransport(t *testing.T, transport http.RoundTripper) {
 	http.DefaultTransport, client, config.RetryDelay, quietLog = transport, createHTTPClient(), 0, true
 }
 
-// A failed download gets 3 attempts, but not when BTK asks for fewer requests.
+// A failed download gets 3 attempts, but not when the server asks for fewer requests.
 func TestFailedCaptchaDownload(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -56,7 +56,7 @@ func TestFailedCaptchaDownload(t *testing.T) {
 			return response
 		}, "CAPTCHA indirilemedi: unexpected EOF", 3},
 		{"error page", func() *http.Response { return fakeResponse(http.StatusOK, "<html>maintenance</html>") },
-			"CAPTCHA indirilemedi: BTK resim yerine text/html", 3},
+			"CAPTCHA indirilemedi: resim yerine text/html", 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

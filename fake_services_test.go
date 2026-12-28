@@ -21,7 +21,9 @@ const (
 const (
 	blockedText = "blocked.example.com, 09/10/2024 tarihli ve 2024/12907 D. İş sayılı " +
 		"Ankara 1. Sulh Ceza Hakimliği kararıyla erişime engellenmiştir."
-	accessibleText = "open.example.com hakkında herhangi bir idari karar bulunmamaktadır."
+	accessibleText = "Uygulanan bir karar bulunamadı."
+	wrongCodePage  = `<div class="form-error" role="alert">Güvenlik kodu hatalı veya süresi dolmuş. ` +
+		`Lütfen yeni kodla tekrar deneyiniz.</div>`
 )
 
 const (
@@ -30,7 +32,7 @@ const (
 	defaultModel = "gemini-3.5-flash-lite"
 )
 
-// fakeServices answers the BTK and Gemini requests without a network. It rejects the
+// fakeServices answers the query page and Gemini requests without a network. It rejects the
 // first captchaFailures codes and the first geminiFailures Gemini requests. A request
 // without the right key, model, image or code never succeeds.
 type fakeServices struct {
@@ -46,19 +48,28 @@ func (f *fakeServices) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		return f.answerGemini(), nil
-	case req.Method == http.MethodPost && req.PostFormValue("security_code") != fakeCode:
-		return fakeResponse(http.StatusOK, "Güvenlik kodu hatalı"), nil
-	case req.Method == http.MethodPost:
-		return f.answerQuery(req.PostFormValue("deger")), nil
-	case strings.HasSuffix(req.URL.Path, "/captcha.php"):
+	case req.URL.Host != "internet.siberguvenlik.gov.tr":
+		return nil, fmt.Errorf("fake services: unknown host %q", req.URL.Host)
+	case req.URL.Path == "/sitesorgu/captcha":
 		return fakeResponse(http.StatusOK, fakeCaptcha), nil
+	case req.URL.Path != "/sitesorgu/":
+		return fakeResponse(http.StatusNotFound, ""), nil
+	case req.Method == http.MethodPost:
+		return f.answerForm(req), nil
 	default:
 		return fakeResponse(http.StatusOK, "session"), nil
 	}
 }
 
+func (f *fakeServices) answerForm(req *http.Request) *http.Response {
+	if req.PostFormValue("security_code") != fakeCode {
+		return fakeResponse(http.StatusOK, wrongCodePage)
+	}
+	return f.answerQuery(req.PostFormValue("deger"))
+}
+
 // checkGeminiRequest accepts only a request with the test key, the configured model and
-// the CAPTCHA image of the fake BTK.
+// the CAPTCHA image of the fake query page.
 func checkGeminiRequest(req *http.Request) error {
 	model := os.Getenv("GEMINI_MODEL")
 	if model == "" {
@@ -92,7 +103,7 @@ func (f *fakeServices) answerGemini() *http.Response {
 func (f *fakeServices) answerQuery(domain string) *http.Response {
 	if f.captchaFailures > 0 {
 		f.captchaFailures--
-		return fakeResponse(http.StatusOK, "Güvenlik kodu hatalı")
+		return fakeResponse(http.StatusOK, wrongCodePage)
 	}
 	switch {
 	case strings.HasPrefix(domain, "blocked."):
@@ -100,7 +111,7 @@ func (f *fakeServices) answerQuery(domain string) *http.Response {
 	case strings.HasPrefix(domain, "broken."):
 		return fakeResponse(http.StatusOK, "<html>maintenance</html>")
 	default:
-		return fakeResponse(http.StatusOK, btkPage(accessibleText))
+		return fakeResponse(http.StatusOK, noDecisionPage(accessibleText))
 	}
 }
 
@@ -114,6 +125,11 @@ func fakeResponse(code int, body string) *http.Response {
 
 func btkPage(turkish string) string {
 	return `<html><span class="yazi2_2">` + turkish + `</span></html>`
+}
+
+// noDecisionPage has the markup that the query page uses for a site without a decision.
+func noDecisionPage(message string) string {
+	return `<div class="kararSonucInner"><div class="yazi2" style="font-size: 15px;">` + "\n\t" + message + "\n</div></div>"
 }
 
 func geminiAnswer(text, finishReason string) string {

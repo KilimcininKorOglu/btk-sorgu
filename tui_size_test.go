@@ -36,7 +36,7 @@ func TestResultFitsWindowHeight(t *testing.T) {
 
 // The terminal cuts a line that is wider than the window, so a long error must wrap.
 func TestLongErrorFitsWindow(t *testing.T) {
-	failure := errors.New(`session başlatılamadı: Get "https://internet.btk.gov.tr/sitesorgu/": ` +
+	failure := errors.New(`session başlatılamadı: Get "https://internet.siberguvenlik.gov.tr/sitesorgu/": ` +
 		`proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused`)
 	m := newTestModel(t)
 	m, _ = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}, queryErrorMsg{err: failure})
