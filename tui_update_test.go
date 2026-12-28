@@ -204,6 +204,16 @@ func TestResultIsShownWhenSaveFails(t *testing.T) {
 	assertContains(t, "view", m.View(), "Domain: new.example.com", "Geçmiş kaydedilemedi", "permission denied")
 }
 
+// An error of an earlier input must not hide the result of the next query.
+func TestNewQueryClearsOldError(t *testing.T) {
+	m := newTestModel(t)
+	m.textInput.SetValue("bad_domain")
+	m, _ = send(t, m, keyEnter)
+	m.textInput.SetValue("new.example.com")
+	m, _ = send(t, m, keyEnter, queryResultMsg{result: QueryResult{Domain: "new.example.com", Status: true}})
+	assertContains(t, "view", m.View(), "Domain: new.example.com")
+}
+
 func TestEscLeavesHistory(t *testing.T) {
 	m, _ := send(t, newTestModel(t, "old.example.com"), keyTab, keyEsc)
 	assertState(t, m, stateInput)

@@ -393,6 +393,7 @@ func (m *tuiModel) refreshSelected() tea.Cmd {
 // new row when refreshingIdx is -1.
 func (m *tuiModel) beginQuery(domain string, refreshingIdx int, message string) tea.Cmd {
 	m.state = stateQuerying
+	m.err = nil
 	m.queryDomain = domain
 	m.refreshingIdx = refreshingIdx
 	m.currentMsg = message
