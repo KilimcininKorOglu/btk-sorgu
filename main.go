@@ -46,7 +46,6 @@ type Config struct {
 	BaseURL        string
 	CaptchaPath    string
 	GeminiModel    string
-	GeminiAPIURL   string
 	GeminiPrompt   string
 	MaxRetries     int
 	RetryDelay     time.Duration

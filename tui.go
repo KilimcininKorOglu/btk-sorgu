@@ -155,9 +155,8 @@ type tuiModel struct {
 	height         int
 	apiKey         string
 	queryDomain    string
-	refreshingIdx  int  // Güncellenen sorgunun index'i (-1 = yeni sorgu)
-	lastQueriedIdx int  // Son sorgulanan sonucun index'i (-1 = yok)
-	inputFocused   bool // Input mu yoksa tablo mu odaklı
+	refreshingIdx  int // Güncellenen sorgunun index'i (-1 = yeni sorgu)
+	lastQueriedIdx int // Son sorgulanan sonucun index'i (-1 = yok)
 }
 
 // Mesaj tipleri
@@ -222,7 +221,6 @@ func newTUIModel(apiKey string) tuiModel {
 		apiKey:         apiKey,
 		refreshingIdx:  -1,
 		lastQueriedIdx: -1,
-		inputFocused:   true,
 	}
 
 	// Tablo'yu geçmiş verilerle güncelle
@@ -314,7 +312,6 @@ func (m *tuiModel) handleEvent(msg tea.Msg) tea.Cmd {
 // focusInput opens the input screen and gives the focus to the text input.
 func (m *tuiModel) focusInput() tea.Cmd {
 	m.state = stateInput
-	m.inputFocused = true
 	m.textInput.Focus()
 	return textinput.Blink
 }
@@ -339,7 +336,6 @@ func (m *tuiModel) toggleHistory() tea.Cmd {
 	}
 	if m.state == stateInput && len(m.results) > 0 {
 		m.state = stateHistory
-		m.inputFocused = false
 		m.textInput.Blur()
 	}
 	return nil
