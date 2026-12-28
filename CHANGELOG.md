@@ -1,5 +1,58 @@
 # Changelog
 
+## [3.0.7] - 2026-12-28
+
+### Changed
+- Take only `GEMINI_API_KEY`, `GEMINI_MODEL` and `USER_AGENT` from `.env`. Set a proxy in the system environment
+- Stop a list after a Gemini quota or API key error and report the remaining domains as not queried
+- Return exit code 1 when every query fails
+- Print the reason and the number of each new attempt
+
+### Fixed
+- Report each invalid domain as a failed result in JSON output
+- Accept options after a domain, and report a wrong option in Turkish and in JSON mode
+- Reject a BTK text with an unknown meaning instead of reporting the site as accessible
+- Read BTK texts with HTML entities, tags and line breaks correctly, so that no decision details are lost
+- Accept domains with a punycode top-level domain, such as `.xn--p1ai`
+- Keep a history file that cannot be loaded instead of overwriting it
+- Show the result when the history cannot be saved, and clear the error of an earlier input
+- Ignore a byte order mark at the start of `.env` and of a list file
+- Report a `.env` file that cannot be opened
+- Remove the space around environment values and reject control characters in them
+- Name an invalid Gemini API key in the error
+- Retry a broken CAPTCHA download, but not after a rate limit answer of BTK
+- Reject a CAPTCHA answer that is not an image
+- Escape control characters of a skipped domain in the output
+
+## [3.0.6] - 2026-12-28
+
+### Changed
+- Remove the emojis from the README
+
+## [3.0.5] - 2026-12-28
+
+### Changed
+- Name the key that quits on the TUI input screen
+
+### Fixed
+- Stop a lone quote in `.env` from crashing the program
+- Write the query history atomically
+- Let Ctrl+C quit during a query
+- Stop progress lines from printing over the TUI screen
+- Show the full status text and the full court name in the history table
+- Give the input its focus back after clearing the history
+- Keep percent signs in query error messages
+
+## [3.0.4] - 2026-09-17
+
+### Changed
+- Delete old build artifacts of the repository on a schedule. The program has no change
+
+## [3.0.3] - 2026-03-21
+
+### Changed
+- Update the build commands, the Go version, the TUI shortcuts and the file list in the README
+
 ## [3.0.2] - 2026-03-21
 
 ### Changed
