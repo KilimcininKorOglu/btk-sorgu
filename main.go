@@ -286,10 +286,44 @@ func getCaptcha() ([]byte, error) {
 	return imageData, nil
 }
 
-// solveCaptchaWithGemini Gemini API ile CAPTCHA çözer
+// solveCaptchaWithGemini sends the CAPTCHA image to the Gemini API and returns the code.
 func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 	log("🤖 Gemini API ile CAPTCHA çözülüyor...")
 
+	req, err := newGeminiRequest(imageData, apiKey)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("Gemini API isteği başarısız: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != 200 {
+		return "", geminiStatusError(resp.StatusCode)
+	}
+
+	text, err := geminiText(body)
+	if err != nil {
+		return "", err
+	}
+	captchaCode, err := cleanCaptchaCode(text)
+	if err != nil {
+		return "", err
+	}
+
+	log("✅ CAPTCHA çözüldü: %s", captchaCode)
+	return captchaCode, nil
+}
+
+// newGeminiRequest builds the API request that asks for the text of the image.
+func newGeminiRequest(imageData []byte, apiKey string) (*http.Request, error) {
 	base64Image := base64.StdEncoding.EncodeToString(imageData)
 
 	geminiReq := GeminiRequest{
@@ -312,38 +346,34 @@ func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 
 	jsonData, err := json.Marshal(geminiReq)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	apiURL := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent", config.GeminiModel)
 	req, err := http.NewRequest("POST", apiURL, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", apiKey)
+	return req, nil
+}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("Gemini API isteği başarısız: %v", err)
+// geminiStatusError describes a Gemini answer whose HTTP status is not 200.
+func geminiStatusError(statusCode int) error {
+	switch statusCode {
+	case 429:
+		return fmt.Errorf("Gemini API kota aşıldı")
+	case 401, 403:
+		return fmt.Errorf("Gemini API yetkilendirme hatası")
+	default:
+		return fmt.Errorf("Gemini API hatası: HTTP %d", statusCode)
 	}
-	defer resp.Body.Close()
+}
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	if resp.StatusCode != 200 {
-		if resp.StatusCode == 429 {
-			return "", fmt.Errorf("Gemini API kota aşıldı")
-		} else if resp.StatusCode == 401 || resp.StatusCode == 403 {
-			return "", fmt.Errorf("Gemini API yetkilendirme hatası")
-		}
-		return "", fmt.Errorf("Gemini API hatası: HTTP %d", resp.StatusCode)
-	}
-
+// geminiText returns the text of a complete Gemini answer.
+func geminiText(body []byte) (string, error) {
 	var geminiResp GeminiResponse
 	if err := json.Unmarshal(body, &geminiResp); err != nil {
 		return "", err
@@ -366,16 +396,17 @@ func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 		return "", fmt.Errorf("Gemini API metin yanıtı vermedi")
 	}
 
-	text := candidate.Content.Parts[0].Text
-	// Sadece alfanumerik karakterleri al
+	return candidate.Content.Parts[0].Text, nil
+}
+
+// cleanCaptchaCode keeps the letters and digits of text. A BTK code has 5 or 6 of them.
+func cleanCaptchaCode(text string) (string, error) {
 	captchaRegex := regexp.MustCompile(`[^A-Za-z0-9]`)
 	captchaCode := captchaRegex.ReplaceAllString(text, "")
 
 	if len(captchaCode) < 5 || len(captchaCode) > 6 {
 		return "", fmt.Errorf("geçersiz CAPTCHA çıktısı: \"%s\" -> \"%s\" (%d karakter)", text, captchaCode, len(captchaCode))
 	}
-
-	log("✅ CAPTCHA çözüldü: %s", captchaCode)
 	return captchaCode, nil
 }
 
@@ -458,30 +489,7 @@ func parseHTML(html string) QueryResult {
 	// Engel durumu kontrolü
 	if result.TurkceAciklama != "" && strings.Contains(result.TurkceAciklama, "engellenmiştir") {
 		result.EngelliMi = true
-
-		// Mahkeme kararları için regex (örn: "2024/12907 D. İş sayılı Ankara 1. Sulh Ceza Hakimliği")
-		mahkemeRegex := regexp.MustCompile(`(\d{2}/\d{2}/\d{4}) tarihli ve ((\d+/\d+)\s+([A-Za-zİıÜüÖöÇçŞşĞğ.\s]+?)) sayılı (.+?) kararıyla`)
-		if match := mahkemeRegex.FindStringSubmatch(result.TurkceAciklama); len(match) > 5 {
-			result.KararTarihi = match[1]
-			result.KararNumarasi = strings.TrimSpace(match[2])
-			result.DosyaNumarasi = match[3]
-			result.DosyaTuru = strings.TrimSpace(match[4])
-			result.Mahkeme = match[5]
-			return result // Engelli - mahkeme kararı bulundu
-		}
-
-		// BTK idari kararları için regex (örn: "490.05.01.2025.-772086 sayılı BTK")
-		btkRegex := regexp.MustCompile(`(\d{2}/\d{2}/\d{4}) tarihli ve ([\d.\-]+) sayılı (.+?) kararıyla`)
-		if match := btkRegex.FindStringSubmatch(result.TurkceAciklama); len(match) > 3 {
-			result.KararTarihi = match[1]
-			result.KararNumarasi = match[2]
-			result.DosyaNumarasi = match[2]
-			result.DosyaTuru = "İdari Karar"
-			result.Mahkeme = match[3]
-			return result // Engelli - BTK idari kararı bulundu
-		}
-
-		// Regex eşleşmese bile engellenmiş - detaylar bulunamadı
+		addDecision(&result)
 		return result
 	}
 
@@ -500,6 +508,31 @@ func parseHTML(html string) QueryResult {
 	}
 
 	return result
+}
+
+// addDecision reads the decision details from the Turkish text of a blocked site. The
+// fields stay empty when the text matches no known decision format.
+func addDecision(result *QueryResult) {
+	// Court decision, such as "2024/12907 D. İş sayılı Ankara 1. Sulh Ceza Hakimliği"
+	mahkemeRegex := regexp.MustCompile(`(\d{2}/\d{2}/\d{4}) tarihli ve ((\d+/\d+)\s+([A-Za-zİıÜüÖöÇçŞşĞğ.\s]+?)) sayılı (.+?) kararıyla`)
+	if match := mahkemeRegex.FindStringSubmatch(result.TurkceAciklama); len(match) > 5 {
+		result.KararTarihi = match[1]
+		result.KararNumarasi = strings.TrimSpace(match[2])
+		result.DosyaNumarasi = match[3]
+		result.DosyaTuru = strings.TrimSpace(match[4])
+		result.Mahkeme = match[5]
+		return
+	}
+
+	// BTK administrative decision, such as "490.05.01.2025.-772086 sayılı BTK"
+	btkRegex := regexp.MustCompile(`(\d{2}/\d{2}/\d{4}) tarihli ve ([\d.\-]+) sayılı (.+?) kararıyla`)
+	if match := btkRegex.FindStringSubmatch(result.TurkceAciklama); len(match) > 3 {
+		result.KararTarihi = match[1]
+		result.KararNumarasi = match[2]
+		result.DosyaNumarasi = match[2]
+		result.DosyaTuru = "İdari Karar"
+		result.Mahkeme = match[3]
+	}
 }
 
 // cleanHTML HTML taglerini temizler
