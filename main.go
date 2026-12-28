@@ -866,7 +866,8 @@ func fail(jsonMessage, textMessage string) int {
 	return 1
 }
 
-// runCLI queries the domains of the list file and the command line.
+// runCLI queries the domains of the list file and the command line. The exit code is 1
+// when no query succeeded.
 func runCLI(opts cliOptions, apiKey string) int {
 	var domains []string
 	if opts.listFile != "" {
@@ -890,7 +891,10 @@ func runCLI(opts cliOptions, apiKey string) int {
 		// JSON output has one object per domain, so the invalid ones stay in the list.
 		validDomains = domains
 	}
-	queryDomains(validDomains, apiKey)
+	results := queryDomains(validDomains, apiKey)
+	if !slices.ContainsFunc(results, func(r QueryResult) bool { return r.Status }) {
+		return 1
+	}
 	return 0
 }
 
@@ -909,7 +913,7 @@ func filterValidDomains(domains []string) []string {
 
 // queryDomains queries the domains one after the other and prints each result. After an
 // error of Gemini that would repeat, it reports the remaining domains as not queried.
-func queryDomains(validDomains []string, apiKey string) {
+func queryDomains(validDomains []string, apiKey string) []QueryResult {
 	log(`
 ╔════════════════════════════════════════════════════════════╗
 ║           BTK Site Sorgulama Aracı                         ║
@@ -940,6 +944,7 @@ func queryDomains(validDomains []string, apiKey string) {
 	if !jsonOutput && len(results) > 1 {
 		printSummary(results)
 	}
+	return results
 }
 
 // queryWithRetry queries a domain again after a CAPTCHA failure, up to

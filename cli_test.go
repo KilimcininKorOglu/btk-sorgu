@@ -259,6 +259,22 @@ func TestListStopsWhenGeminiRefuses(t *testing.T) {
 	}
 }
 
+// A script sees a complete failure in the exit code. One success is enough for code 0.
+func TestExitCodeShowsCompleteFailure(t *testing.T) {
+	for _, args := range [][]string{
+		{"broken.example.com"},
+		{"--json", "broken.example.com", "bad_domain"},
+	} {
+		if run := runProgram(t, t.TempDir(), []string{testKey}, args...); run.code != 1 {
+			t.Errorf("%v: exit code = %d, want 1", args, run.code)
+		}
+	}
+	args := []string{"--json", "broken.example.com", "open.example.com"}
+	if run := runProgram(t, t.TempDir(), []string{testKey}, args...); run.code != 0 {
+		t.Errorf("%v: exit code = %d, want 0", args, run.code)
+	}
+}
+
 // Windows editors can write a byte order mark at the start of a file. The first line
 // counts like every other line.
 func TestInputFilesMayStartWithByteOrderMark(t *testing.T) {
