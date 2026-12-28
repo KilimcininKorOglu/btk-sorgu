@@ -294,7 +294,7 @@ func getCaptcha() ([]byte, error) {
 
 	imageData, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("CAPTCHA indirilemedi: %v", err)
 	}
 
 	if len(imageData) == 0 {
@@ -322,7 +322,7 @@ func solveCaptchaWithGemini(imageData []byte, apiKey string) (string, error) {
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("Gemini API yanıtı okunamadı: %v", err)
 	}
 	if resp.StatusCode != 200 {
 		return "", geminiStatusError(resp.StatusCode, body)
@@ -405,7 +405,7 @@ func geminiStatusError(statusCode int, body []byte) error {
 func geminiText(body []byte) (string, error) {
 	var geminiResp GeminiResponse
 	if err := json.Unmarshal(body, &geminiResp); err != nil {
-		return "", err
+		return "", fmt.Errorf("Gemini API yanıtı okunamadı: %v", err)
 	}
 
 	if geminiResp.PromptFeedback != nil && geminiResp.PromptFeedback.BlockReason != "" {
@@ -476,7 +476,7 @@ func sorgulaSite(domain, captchaCode string) (string, error) {
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("sorgu yanıtı okunamadı: %v", err)
 	}
 
 	return string(body), nil

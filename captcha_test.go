@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // captchaServer answers each CAPTCHA download with answer and counts the downloads. No
@@ -48,6 +50,11 @@ func TestFailedCaptchaDownload(t *testing.T) {
 			"CAPTCHA indirilemedi: HTTP 502", 3},
 		{"rate limit", func() *http.Response { return fakeResponse(http.StatusTooManyRequests, "") },
 			"HTTP 429", 1},
+		{"broken body", func() *http.Response {
+			response := fakeResponse(http.StatusOK, "")
+			response.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+			return response
+		}, "CAPTCHA indirilemedi: unexpected EOF", 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
