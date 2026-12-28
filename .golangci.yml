@@ -1,0 +1,11 @@
+# The only job of this file is the complexity limit: go vet and gofmt run on their own
+# in "make lint". The limit covers the test files too.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - gocyclo
+  settings:
+    gocyclo:
+      min-complexity: 10

@@ -73,9 +73,12 @@ goto %~1
     go vet ./...
     goto end
 
+:complexity
+    golangci-lint run
+    goto end
+
 :lint
-    call :fmt
-    call :vet
+    go fmt ./... && go vet ./... && golangci-lint run
     goto end
 
 :help
@@ -91,7 +94,8 @@ goto %~1
     echo   run          - Build and run (TUI mode)
     echo   fmt          - Format code
     echo   vet          - Run go vet
-    echo   lint         - Run fmt and vet
+    echo   complexity   - Check the complexity limit (needs golangci-lint v2)
+    echo   lint         - Run fmt, vet and complexity
     goto end
 
 :end

@@ -1,4 +1,4 @@
-.PHONY: build build-all clean test test-race test-cover test-verbose bench run fmt vet lint help
+.PHONY: build build-all clean test test-race test-cover test-verbose bench run fmt vet complexity lint help
 
 BINARY_NAME=btk-sorgu
 BUILD_DIR=bin
@@ -53,7 +53,10 @@ fmt:
 vet:
 	go vet ./...
 
-lint: fmt vet
+complexity:
+	golangci-lint run
+
+lint: fmt vet complexity
 
 help:
 	@echo "Available targets:"
@@ -68,4 +71,5 @@ help:
 	@echo "  run          - Build and run (TUI mode)"
 	@echo "  fmt          - Format code"
 	@echo "  vet          - Run go vet"
-	@echo "  lint         - Run fmt and vet"
+	@echo "  complexity   - Check the complexity limit (needs golangci-lint v2)"
+	@echo "  lint         - Run fmt, vet and complexity"
