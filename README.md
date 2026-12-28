@@ -1,173 +1,183 @@
 # BTK Site Sorgulama Aracı v3.0.9
 
-Türkiye'de erişime engellenen web sitelerini Siber Güvenlik Başkanlığı'nın [Site Bilgileri ve Karar Sorgu Sayfası](https://internet.siberguvenlik.gov.tr/sitesorgu/) üzerinden otomatik olarak sorgulayan Go aracı. Bu sayfa daha önce BTK'nın sitesindeydi.
+Bir web sitesinin Türkiye'de erişime engellenip engellenmediğini sorgulayan Go aracı. Bilgiyi Siber Güvenlik Başkanlığı'nın [Site Bilgileri ve Karar Sorgu Sayfası](https://internet.siberguvenlik.gov.tr/sitesorgu/)'ndan alır ve sayfadaki CAPTCHA'yı Google Gemini ile çözer.
+
+Sorgu sayfası daha önce BTK'nın sitesindeydi. 3.0.9 ve daha eski sürümler eski adresi kullandığı için artık sorgu yapamaz.
 
 **Özellikler:**
 
-- Google Gemini AI ile otomatik CAPTCHA çözümü
-- Varsayılan TUI (Terminal UI) modu - exe çift tıklamayla açılır
-- CLI modu ile tek veya çoklu site sorgulama
-- Mahkeme kararlarını ve idari kararları destekler
-- Dosyadan liste okuma
-- JSON formatında temiz çıktı desteği
-- Her sorgu için süre ölçümü
-- TUI'da sorgu geçmişi ve yenileme
-- CLI modunda CAPTCHA hatası sonrası otomatik yeniden deneme (toplam 3 deneme)
-- 30 saniye HTTP timeout
+- Klavyeyle kullanılan terminal arayüzü (TUI) ve komut satırı (CLI) modu
+- Tek site, birden fazla site veya dosyadan liste sorgulama
+- Mahkeme kararlarının ve idari kararların tarihi, numarası ve kararı veren kurum
+- JSON çıktısı
+- TUI'da kayıtlı sorgu geçmişi ve geçmişteki siteyi yeniden sorgulama
+- CAPTCHA hatasında otomatik yeniden deneme (toplam 3 deneme)
 
 ---
 
 ## Kurulum
 
-### Gereksinimler
+Programı çalıştırmak için bir Gemini API anahtarı gerekir. Programı hazır dosya olarak indirebilir veya kaynak koddan derleyebilirsiniz.
 
-- Go 1.26+ (derleme için) veya hazır binary
-- Google Gemini API anahtarı (**zorunlu**)
+### Hazır Dosyayı İndirme
 
-### 1. Dosyaları İndir
+[Releases](https://github.com/KilimcininKorOglu/btk-sorgu/releases/latest) sayfasından sisteminize uygun dosyayı indirin:
+
+| Sistem  | İşlemci       | Dosya                         |
+|---------|---------------|-------------------------------|
+| Windows | x64           | `btk-sorgu-windows-amd64.exe` |
+| Windows | ARM64         | `btk-sorgu-windows-arm64.exe` |
+| Linux   | x64           | `btk-sorgu-linux-amd64`       |
+| Linux   | ARM64         | `btk-sorgu-linux-arm64`       |
+| macOS   | Intel         | `btk-sorgu-darwin-amd64`      |
+| macOS   | Apple Silicon | `btk-sorgu-darwin-arm64`      |
+
+Linux ve macOS'ta dosyaya çalıştırma izni verin:
+
+```bash
+chmod +x btk-sorgu-linux-amd64
+```
+
+`checksums.txt` dosyası, indirdiğiniz dosyayı doğrulamak için SHA-256 değerlerini içerir.
+
+### Kaynak Koddan Derleme
+
+Go 1.26.12 veya daha yeni bir sürüm gerekir.
 
 ```bash
 git clone https://github.com/KilimcininKorOglu/btk-sorgu.git
 cd btk-sorgu
 ```
 
-### 2. Derle
+| Sistem        | Komut             | Çıktı                              |
+|---------------|-------------------|------------------------------------|
+| Linux, macOS  | `make build`      | `bin/btk-sorgu_<sistem>_<işlemci>` |
+| Windows       | `build.bat build` | `bin\btk-sorgu.exe`                |
+| Tüm sistemler | `make build-all`  | `dist/` klasöründe altı dosya      |
 
-```bash
-# Linux/macOS (make ile)
-make build
+Bu belgedeki örneklerde programın adı `btk-sorgu` olarak geçer. Kendi dosyanızın adını ve yolunu yazın, örneğin `./btk-sorgu-linux-amd64`.
 
-# Windows (build.bat ile)
-build.bat build
+---
 
-# Tum platformlar icin cross-compile
-make build-all
-```
+## Ayarlar
 
-### 3. Gemini API Anahtarı Al
+### Gemini API Anahtarı Alma
 
-1. [Google AI Studio](https://aistudio.google.com/app/apikey) adresine gidin
-2. Google hesabınızla giriş yapın
-3. **"Create API Key"** butonuna tıklayın
-4. API anahtarını kopyalayın
+1. [Google AI Studio](https://aistudio.google.com/app/apikey) adresini açın.
+2. Google hesabınızla giriş yapın.
+3. Yeni bir API anahtarı oluşturun ve kopyalayın.
 
-### 4. Ortam Değişkenlerini Ayarla
+### `.env` Dosyası
 
-**Seçenek 1: `.env` Dosyası (Önerilen)**
-
-Proje klasöründe `.env` dosyası oluşturun:
+Programı çalıştırdığınız klasörde `.env` adlı bir dosya oluşturun. Kaynak kodu indirdiyseniz `.env.example` dosyasını `.env` adıyla kopyalayabilirsiniz.
 
 ```env
-GEMINI_API_KEY=AIzaSy...your_api_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_API_KEY=your_api_key_here
 ```
 
-> `.env.example` dosyasını `.env` olarak kopyalayabilirsiniz.
+Program `.env` dosyasını kendi bulunduğu klasörde değil, çalıştırıldığı klasörde arar. Windows'ta exe dosyasına çift tıklarsanız bu iki klasör aynıdır.
 
-**Seçenek 2: Sistem Ortam Değişkenleri**
+### Sistem Ortam Değişkeni
 
-Windows (CMD):
-
-```cmd
-set GEMINI_API_KEY=AIzaSy...your_api_key_here
-```
-
-Windows (PowerShell):
-
-```powershell
-$env:GEMINI_API_KEY="AIzaSy...your_api_key_here"
-```
-
-Linux/macOS:
+Anahtarı `.env` yerine ortam değişkeni olarak da verebilirsiniz. Aynı değişken iki yerde de varsa sistemdeki değer geçerlidir.
 
 ```bash
-export GEMINI_API_KEY=AIzaSy...your_api_key_here
+# Linux ve macOS
+export GEMINI_API_KEY=your_api_key_here
 ```
 
-### Ortam Değişkenleri
+```powershell
+# Windows PowerShell
+$env:GEMINI_API_KEY="your_api_key_here"
+```
 
-| Değişken         | Zorunlu | Varsayılan              | Açıklama                   |
-|------------------|---------|-------------------------|----------------------------|
-| `GEMINI_API_KEY` | Evet    | -                       | Google Gemini API anahtarı |
-| `GEMINI_MODEL`   | Hayır   | `gemini-3.5-flash-lite` | Kullanılacak Gemini modeli |
-| `USER_AGENT`     | Hayır   | Chrome 120              | Özel User-Agent string     |
+```cmd
+:: Windows CMD
+set GEMINI_API_KEY=your_api_key_here
+```
+
+### Değişkenler
+
+| Değişken         | Zorunlu | Varsayılan              | Açıklama                                |
+|------------------|---------|-------------------------|-----------------------------------------|
+| `GEMINI_API_KEY` | Evet    | -                       | Gemini API anahtarı                     |
+| `GEMINI_MODEL`   | Hayır   | `gemini-3.5-flash-lite` | CAPTCHA'yı çözen Gemini modeli          |
+| `USER_AGENT`     | Hayır   | Chrome 120              | Sorgu sayfasına gönderilen `User-Agent` |
+
+Program `.env` dosyasından yalnızca bu üç değişkeni okur. Proxy kullanıyorsanız `HTTPS_PROXY` değişkenini sistem ortamında tanımlayın.
 
 ---
 
 ## Kullanım
 
-### TUI Modu (Varsayılan)
+### TUI Modu
 
-Argüman olmadan çalıştırıldığında veya exe'ye çift tıklandığında TUI modu açılır:
+Programı seçenek vermeden çalıştırın veya Windows'ta exe dosyasına çift tıklayın:
 
 ```bash
-btk-sorgu            # TUI modu (varsayılan)
-btk-sorgu --tui      # TUI modu (açık)
+btk-sorgu
 ```
 
-**TUI Klavye Kısayolları:**
+Site adını yazıp `Enter` tuşuna basın.
 
-- `Enter` - Sorgula / Geçmişten seçili öğeyi yenile
-- `Tab` - Input ve geçmiş tablosu arasında geçiş
-- `↑↓` - Geçmiş tablosunda gezinme
-- `Ctrl+D` - Geçmişi temizle
-- `Esc` - Giriş ekranına dön
-- `Q` - Çıkış (geçmiş ve sonuç ekranında)
-- `Ctrl+C` - Çıkış (her ekranda)
+| Tuş      | Ekran         | İşlev                                          |
+|----------|---------------|------------------------------------------------|
+| `Enter`  | Giriş         | Yazılan siteyi sorgular                        |
+| `Enter`  | Geçmiş        | Seçili siteyi yeniden sorgular                 |
+| `Enter`  | Sonuç         | Yeni sorgu için giriş ekranını açar            |
+| `Tab`    | Giriş, geçmiş | Giriş kutusu ile geçmiş tablosu arasında geçer |
+| `↑` `↓`  | Geçmiş        | Tabloda gezinir                                |
+| `Ctrl+D` | Giriş, geçmiş | Geçmişi siler                                  |
+| `Esc`    | Geçmiş, sonuç | Giriş ekranına döner                           |
+| `Q`      | Geçmiş, sonuç | Programdan çıkar                               |
+| `Ctrl+C` | Tüm ekranlar  | Programdan çıkar                               |
+
+Başarılı sorgular, programı çalıştırdığınız klasördeki `history.json` dosyasına kaydedilir. Program okuyamadığı bir geçmiş dosyasını silmez, ilk kayıtta `history.json.unreadable-<zaman>~` adıyla saklar.
 
 ### CLI Modu
 
 ```bash
-# Tek site sorgula
+# Tek site
 btk-sorgu discord.com
 
 # Birden fazla site
 btk-sorgu discord.com twitter.com google.com
 
-# Dosyadan liste okuma
+# Dosyadan liste
 btk-sorgu --liste sites.txt
 
-# JSON formatında çıktı
-btk-sorgu --json discord.com
-
-# Dosyaya kaydet
+# JSON çıktısını dosyaya kaydetme
 btk-sorgu --json discord.com > sonuc.json
 ```
 
-### Versiyon ve Yardım
+| Seçenek           | Açıklama                     |
+|-------------------|------------------------------|
+| `--liste <dosya>` | Site listesini dosyadan okur |
+| `--json`          | Sonuçları JSON olarak yazar  |
+| `--tui`           | TUI modunu açar              |
+| `--version`, `-v` | Sürümü gösterir              |
+| `--help`, `-h`    | Yardımı gösterir             |
 
-```bash
-btk-sorgu --version
-btk-sorgu --help
-```
+Seçenekleri site adlarından önce veya sonra yazabilirsiniz. `--liste` ile birlikte site adı da verebilirsiniz.
 
----
+### Liste Dosyası
 
-## Komut Satırı Seçenekleri
-
-| Seçenek           | Açıklama                                    |
-|-------------------|---------------------------------------------|
-| *(argüman yok)*   | TUI modunda çalıştır (varsayılan)           |
-| `--tui`           | TUI modunda çalıştır (açık)                 |
-| `--liste <dosya>` | Dosyadan site listesi oku (CLI modu)        |
-| `--json`          | JSON formatında çıktı (temiz, progress yok) |
-| `--version`, `-v` | Versiyon bilgisini göster                   |
-| `--help`, `-h`    | Yardım mesajını göster                      |
-
-En az bir sorgu başarılıysa çıkış kodu 0 olur. Hiçbir sorgu başarılı olmazsa veya seçenekler yanlışsa çıkış kodu 1 olur.
-
----
-
-## Liste Dosyası Formatı
-
-`sites.txt` örneği:
+Her satıra bir site yazın. Program boş satırları ve `#` ile başlayan satırları atlar.
 
 ```text
-# Yorum satırları # ile başlar
+# Sosyal medya
 discord.com
 twitter.com
+
 google.com
 ```
+
+### Çıkış Kodu
+
+| Kod | Anlamı                                                                                 |
+|-----|----------------------------------------------------------------------------------------|
+| `0` | En az bir sorgu başarılı                                                               |
+| `1` | Hiçbir sorgu başarılı değil, seçenekler yanlış, dosya okunamıyor veya API anahtarı yok |
 
 ---
 
@@ -175,7 +185,7 @@ google.com
 
 ### Engellenmiş Site
 
-```
+```text
 ════════════════════════════════════════════════════════════
 Domain: discord.com
 Sorgu Süresi: 2.04s
@@ -189,18 +199,16 @@ Mahkeme: Ankara 1. Sulh Ceza Hakimliği
 ────────────────────────────────────────────────────────────
 
 Türkçe Açıklama:
-   discord.com, 09/10/2024 tarihli ve 2024/12907 D. İş sayılı
-   Ankara 1. Sulh Ceza Hakimliği kararıyla erişime engellenmiştir.
+   discord.com, 09/10/2024 tarihli ve 2024/12907 D. İş sayılı Ankara 1. Sulh Ceza Hakimliği kararıyla erişime engellenmiştir.
 
 English Description:
-   discord.com has been blocked by the decision dated 09/10/2024
-   and numbered 2024/12907 D. İş of Ankara 1. Sulh Ceza Hakimliği.
+   discord.com has been blocked by the decision dated 09/10/2024 and numbered 2024/12907 D. İş of Ankara 1. Sulh Ceza Hakimliği.
 ════════════════════════════════════════════════════════════
 ```
 
 ### Erişilebilir Site
 
-```
+```text
 ════════════════════════════════════════════════════════════
 Domain: google.com
 Sorgu Süresi: 1.86s
@@ -211,15 +219,17 @@ Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 ════════════════════════════════════════════════════════════
 ```
 
-### JSON Çıktı
+### JSON
+
+Program her site için ayrı bir JSON nesnesi yazar. Birden fazla site sorgularsanız çıktı bir JSON dizisi değil, art arda gelen nesnelerdir. `jq` bu biçimi doğrudan okur.
 
 ```json
 {
   "domain": "discord.com",
-  "timestamp": "2025-12-06T12:47:32Z",
+  "timestamp": "2026-12-28T17:50:55Z",
   "status": true,
-  "queryDuration": 2040,
-  "queryDurationFormatted": "2.04s",
+  "queryDuration": 2394,
+  "queryDurationFormatted": "2.39s",
   "engelliMi": true,
   "kararTarihi": "09/10/2024",
   "kararNumarasi": "2024/12907 D. İş",
@@ -231,85 +241,79 @@ Bu site hakkında herhangi bir engel kararı bulunmamaktadır.
 }
 ```
 
+`status`, sorgunun başarılı olup olmadığını gösterir. `engelliMi` değerini yalnızca `status` `true` ise kullanın. Başarısız sorguda nedeni `error` alanı açıklar:
+
+```json
+{
+  "domain": "example.com",
+  "timestamp": "2026-12-28T17:50:52Z",
+  "status": false,
+  "engelliMi": false,
+  "error": "CAPTCHA kodu hatalı"
+}
+```
+
 ---
 
 ## Sorun Giderme
 
-### "GEMINI_API_KEY ayarlanmamış"
-
-`.env` dosyası oluşturun veya ortam değişkeni ayarlayın.
-
-### "CAPTCHA kodu hatalı", "geçersiz CAPTCHA çıktısı" veya "CAPTCHA indirilemedi"
-
-- CLI modu bu hatalarda sorguyu toplam 3 kez dener
-- TUI modu bir kez dener, sorguyu yeniden başlatın
-
-### "Gemini API anahtarı geçersiz" veya "Gemini API yetkilendirme hatası"
-
-- `GEMINI_API_KEY` değerini kontrol edin
-- Listenin kalanı sorgulanmaz
-
-### "Gemini API kota aşıldı"
-
-- Gemini kullanım sınırınız doldu, daha sonra yeniden deneyin
-- Listenin kalanı sorgulanmaz, bu siteler çıktıda "sorgulanmadı" olarak görünür
-
-### "session başlatılamadı"
-
-- İnternet bağlantınızı kontrol edin
-- Sorgu sayfası geçici olarak erişilemez olabilir
-
-### "context deadline exceeded"
-
-- 30 saniye içinde yanıt alınamadı
-- Ağ bağlantınızı kontrol edin
+| Mesaj                                                                        | Çözüm                                                                                                           |
+|------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `GEMINI_API_KEY ayarlanmamış`                                                | `.env` dosyasını programı çalıştırdığınız klasörde oluşturun veya ortam değişkenini tanımlayın.                 |
+| `Gemini API anahtarı geçersiz`, `Gemini API yetkilendirme hatası`            | `GEMINI_API_KEY` değerini kontrol edin. Listenin kalanı sorgulanmaz.                                            |
+| `Gemini API kota aşıldı`                                                     | Gemini kullanım sınırınız doldu, daha sonra yeniden deneyin. Listenin kalanı `sorgulanmadı` olarak görünür.     |
+| `CAPTCHA kodu hatalı`, `geçersiz CAPTCHA çıktısı`, `CAPTCHA indirilemedi`    | Program 3 kez denedi ve başarılı olamadı. Sorguyu yeniden başlatın.                                             |
+| `sorgu sayfasının istek sınırı aşıldı`                                       | Kısa sürede çok fazla sorgu yapıldı. Bir süre bekleyin.                                                         |
+| `session başlatılamadı`                                                      | İnternet bağlantınızı kontrol edin. Sorgu sayfası geçici olarak kapalı da olabilir.                             |
+| `no such host`                                                               | Program eski sorgu adresini kullanıyor olabilir. Son sürümü indirin.                                            |
+| `context deadline exceeded`                                                  | 30 saniye içinde yanıt gelmedi. Sorguyu yeniden başlatın.                                                       |
+| `sorgu sayfasının yanıtı tanınamadı`, `sorgu sayfasının yanıtı anlaşılamadı` | Sorgu sayfası değişmiş veya geçici bir mesaj göstermiş olabilir. Program bu durumda siteyi erişilebilir saymaz. |
 
 ---
 
-## Teknik Detaylar
+## Nasıl Çalışır?
 
-### Nasıl Çalışır?
+1. Program sorgu sayfasını açar ve session cookie'lerini alır.
+2. Bu session'a ait CAPTCHA resmini indirir.
+3. Resmi Gemini API'ye gönderir ve kodu alır.
+4. Site adını ve kodu sorgu formuyla gönderir.
+5. Yanıttaki karar metnini okur ve tarih, numara, mahkeme gibi bilgileri ayırır.
 
-1. **Session Başlatma:** Sorgu sayfasına GET isteği, session cookie'leri alınır
-2. **CAPTCHA İndirme:** Session cookie'leri ile CAPTCHA resmi indirilir
-3. **CAPTCHA Çözme:** Resim base64'e çevrilip Gemini API'ye gönderilir
-4. **Sorgu Gönderme:** POST isteği ile site sorgulanır
-5. **Sonuç Parse:** HTML yanıtından engel bilgileri regex ile çıkarılır
+Sorguladığınız site adı yalnızca sorgu sayfasına gönderilir. Gemini API'ye yalnızca CAPTCHA resmi ve kısa bir komut gider.
 
-### Dosya Yapısı
-
-```
-btk-sorgu/
-├── main.go            # Ana CLI mantığı, HTTP client, Gemini API
-├── tui.go             # Terminal UI (Bubble Tea)
-├── go.mod             # Go modülü
-├── go.sum             # Bağımlılıklar
-├── Makefile           # Build, test, lint hedefleri
-├── build.bat          # Windows build script
-├── .goreleaser.yml    # GoReleaser yapilandirmasi
-├── CHANGELOG.md       # Sürüm değişiklik günlüğü
-├── .env               # API anahtarları (oluşturulmalı)
-├── .env.example       # Örnek .env
-├── history.json       # TUI sorgu geçmişi (otomatik)
-├── .github/workflows  # GitHub Actions CI/CD
-└── README.md
-```
-
-### Bağımlılıklar
-
-- `github.com/charmbracelet/bubbletea` - TUI framework
-- `github.com/charmbracelet/lipgloss` - TUI styling
-- `github.com/charmbracelet/bubbles` - TUI components
+Her deneme bir Gemini API isteği kullanır. Ücretsiz kullanımın sınırları modele göre değişir: [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits).
 
 ---
 
-## Maliyet
+## Geliştirme
 
-- Her CAPTCHA çözümü = 1 Gemini API isteği
-- Ücretsiz kullanımın sınırları modele göre değişir: [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+| Komut            | İşlev                                                      |
+|------------------|------------------------------------------------------------|
+| `make run`       | Derler ve TUI modunu açar                                  |
+| `make test`      | Testleri çalıştırır, testler ağ bağlantısı kullanmaz       |
+| `make test-race` | Testleri race detector ile çalıştırır                      |
+| `make lint`      | Kodu biçimlendirir ve denetler, `golangci-lint` v2 gerekir |
+| `make clean`     | Derleme çıktılarını siler                                  |
+
+| Dosya                | İçerik                                                  |
+|----------------------|---------------------------------------------------------|
+| `main.go`            | Ayarlar, sorgu, CAPTCHA çözümü, sayfa okuma ve CLI modu |
+| `tui.go`             | TUI modu ve sorgu geçmişi                               |
+| `*_test.go`          | Testler                                                 |
+| `Makefile`           | Linux ve macOS için derleme ve test komutları           |
+| `build.bat`          | Aynı komutların Windows sürümü                          |
+| `.env.example`       | Örnek ayar dosyası                                      |
+| `.github/workflows/` | Release ve temizlik için GitHub Actions dosyaları       |
+| `CHANGELOG.md`       | Sürümlerdeki değişiklikler                              |
+
+TUI, [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles) ve [Lip Gloss](https://github.com/charmbracelet/lipgloss) kütüphanelerini kullanır.
 
 ---
 
 ## Yasal Uyarı
 
-Bu araç yalnızca **eğitim ve bilgilendirme** amaçlıdır. Sorgu sayfasının kullanım koşullarına uygun şekilde kullanın. Aşırı sorgulama yapmaktan kaçının.
+Bu araç yalnızca **eğitim ve bilgilendirme** amaçlıdır. Sorgu sayfasının kullanım koşullarına uyun ve aşırı sorgulama yapmayın.
+
+## Lisans
+
+Bu proje [MIT lisansı](LICENSE) ile yayımlanır.
