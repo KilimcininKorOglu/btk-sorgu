@@ -1,5 +1,10 @@
 # Changelog
 
+## [3.0.9] - 2026-12-28
+
+### Fixed
+- Stop an invalid byte in an answer from repeating history entries at each save
+
 ## [3.0.8] - 2026-12-28
 
 ### Changed
