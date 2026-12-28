@@ -39,8 +39,23 @@ func readHistory() ([]QueryResult, error) {
 	if err := json.Unmarshal(data, &history); err != nil {
 		return nil, err
 	}
+	for i := range history.Queries {
+		cleanQuery(&history.Queries[i])
+	}
 
 	return history.Queries, nil
+}
+
+// cleanQuery removes control characters from a saved query. The file can come from
+// somebody else, and its text goes to the terminal.
+func cleanQuery(query *QueryResult) {
+	for _, field := range []*string{
+		&query.Domain, &query.Timestamp, &query.QueryDurationFormatted, &query.KararTarihi,
+		&query.KararNumarasi, &query.DosyaNumarasi, &query.DosyaTuru, &query.Mahkeme,
+		&query.TurkceAciklama, &query.IngilizceAciklama, &query.Error,
+	} {
+		*field = plainText(*field)
+	}
 }
 
 // saveHistory replaces the saved queries with results. It first moves a file that cannot

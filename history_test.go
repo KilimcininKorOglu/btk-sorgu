@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,6 +117,26 @@ func TestInstancesKeepEntriesOfEachOther(t *testing.T) {
 	send(t, second, keyEnter, keyCtrlD)
 	if got := savedDomains(); got != "" {
 		t.Errorf("saved domains after clear = %q, want none", got)
+	}
+}
+
+// The directory can belong to somebody else, so its history must not send commands to the
+// terminal, such as OSC 52, which writes to the clipboard.
+func TestLoadedHistoryHasNoControlCharacters(t *testing.T) {
+	const sequence = "\x1b]52;c;QQ==\x07"
+	m := newTestModel(t, "old.example.com"+sequence)
+	assertContains(t, "view", m.View(), "old.example.com ]52;")
+
+	dirty := QueryResult{
+		Domain: sequence, Timestamp: sequence, QueryDurationFormatted: sequence, KararTarihi: sequence,
+		KararNumarasi: sequence, DosyaNumarasi: sequence, DosyaTuru: sequence, Mahkeme: sequence,
+		TurkceAciklama: sequence, IngilizceAciklama: sequence, Error: sequence,
+	}
+	if err := saveHistory([]QueryResult{dirty}); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%+v", loadHistory()); strings.ContainsAny(got, sequence[:1]+"\x07") {
+		t.Errorf("history = %q, want no control characters", got)
 	}
 }
 
