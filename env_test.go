@@ -42,6 +42,19 @@ func TestLoadEnvFile(t *testing.T) {
 	}
 }
 
+// The directory can belong to somebody else, so its .env must not set variables that Go
+// itself reads, such as the proxy of all requests.
+func TestLoadEnvFileIgnoresForeignVariables(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "")
+	model := loadEnvContent(t, "", "HTTPS_PROXY=http://proxy.example.com:8080\nGEMINI_MODEL=model-a\n")
+	if model != "model-a" {
+		t.Errorf("GEMINI_MODEL = %q, want model-a", model)
+	}
+	if proxy := os.Getenv("HTTPS_PROXY"); proxy != "" {
+		t.Errorf("HTTPS_PROXY = %q, want it unchanged", proxy)
+	}
+}
+
 // A broken .env file must not stop the program.
 func TestLoadEnvFileSurvivesLoneQuote(t *testing.T) {
 	for _, quote := range []string{`"`, `'`} {

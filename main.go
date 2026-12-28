@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -130,7 +131,13 @@ var (
 // byteOrderMark can stand at the start of a file that a Windows editor saved.
 const byteOrderMark = "\ufeff"
 
-// loadEnvFile .env dosyasını yükler
+// envVariables are the variables of this program. A .env file can set only these, because
+// the directory can belong to somebody else and Go itself reads others, such as
+// HTTPS_PROXY.
+var envVariables = []string{"GEMINI_API_KEY", "GEMINI_MODEL", "USER_AGENT"}
+
+// loadEnvFile sets the variables of the program from .env in the current directory. A
+// variable that is already set wins.
 func loadEnvFile() {
 	envPath := filepath.Join(".", ".env")
 	file, err := os.Open(envPath)
@@ -156,8 +163,7 @@ func loadEnvFile() {
 
 		value = unquote(value)
 
-		// Sadece tanımlı değilse ayarla
-		if os.Getenv(key) == "" {
+		if slices.Contains(envVariables, key) && os.Getenv(key) == "" {
 			os.Setenv(key, value)
 		}
 	}
