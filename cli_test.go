@@ -170,6 +170,19 @@ func TestListFileAndArgumentsPrintOneJSONObjectEach(t *testing.T) {
 	}
 }
 
+// An option has the same effect after a domain as before it.
+func TestOptionsMayFollowDomains(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sites.txt"), []byte("blocked.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := runProgram(t, dir, []string{testKey}, "open.example.com", "--liste", "sites.txt", "other.example.com", "--json")
+	want := "blocked.example.com ok, open.example.com ok, other.example.com ok"
+	if got := outcomes(decodeResults(t, run.stdout)); got != want {
+		t.Errorf("results = %q, want %q", got, want)
+	}
+}
+
 // outcomes lists the results in order, each as "domain ok" or "domain failed".
 func outcomes(results []QueryResult) string {
 	var lines []string

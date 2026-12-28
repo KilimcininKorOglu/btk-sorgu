@@ -771,12 +771,19 @@ func parseFlags(args []string) (cliOptions, error) {
 	flags.BoolVar(&opts.showVersion, "v", false, "")
 	flags.BoolVar(&opts.showHelp, "help", false, "")
 	flags.BoolVar(&opts.showHelp, "h", false, "")
-	if err := flags.Parse(args); err != nil {
-		// The parser stops at the wrong option, so --json can stand after it.
-		jsonOutput = jsonOutput || slices.Contains(args, "--json") || slices.Contains(args, "-json")
-		return opts, translateFlagError(err)
+	// Parse stops at each domain, so the loop goes on behind it.
+	for rest := args; len(rest) > 0; {
+		if err := flags.Parse(rest); err != nil {
+			// The parser stops at the wrong option, so --json can stand after it.
+			jsonOutput = jsonOutput || slices.Contains(args, "--json") || slices.Contains(args, "-json")
+			return opts, translateFlagError(err)
+		}
+		rest = flags.Args()
+		if len(rest) > 0 {
+			opts.domains = append(opts.domains, rest[0])
+			rest = rest[1:]
+		}
 	}
-	opts.domains = flags.Args()
 	return opts, nil
 }
 
