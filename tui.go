@@ -49,7 +49,31 @@ func saveHistory(results []QueryResult) error {
 		return err
 	}
 
-	return os.WriteFile(historyPath, data, 0644)
+	return writeFileAtomic(historyPath, data)
+}
+
+// writeFileAtomic replaces the file at path with data. An interrupted write leaves the
+// old file complete, because the data goes to a temporary file in the same directory
+// first. The temporary name ends in "~", which .gitignore covers.
+func writeFileAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*~")
+	if err != nil {
+		return err
+	}
+	if err := writeAndClose(tmp, data); err != nil {
+		return errors.Join(err, os.Remove(tmp.Name()))
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return errors.Join(err, os.Remove(tmp.Name()))
+	}
+	return nil
+}
+
+// writeAndClose writes data to file, flushes it to the disk and closes the file. The
+// file is closed on every path.
+func writeAndClose(file *os.File, data []byte) error {
+	_, err := file.Write(data)
+	return errors.Join(err, file.Chmod(0644), file.Sync(), file.Close())
 }
 
 // TUI stilleri
